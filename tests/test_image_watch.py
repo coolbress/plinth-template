@@ -24,7 +24,7 @@ from template_render.image_watch import (
     findings_due,
     image_steps,
     issue_body,
-    outcome,
+    issue_outcome,
     run_steps,
     set_grace,
 )
@@ -318,7 +318,7 @@ def test_what_a_step_inherits_stops_the_runner(tmp_path: Path, extra: dict[str, 
 
 
 def test_the_outcome_names_the_passing_run_the_ref_and_the_day() -> None:
-    text = outcome(
+    text = issue_outcome(
         ref="v1.53.0",
         run_url="https://github.com/o/r/actions/runs/7",
         watch_grace=7,
@@ -368,7 +368,7 @@ def _watch_workflow() -> dict[str, Any]:
 #: issue: `issue list` prints the open issue's number, `issue view` its body.
 FAKE_GH = """#!/bin/sh
 case "$1 $2" in
-  "issue list") [ ! -f "$FAKE/open" ] || cat "$FAKE/open" ;;
+  "issue list") echo "$*" > "$FAKE/listed"; [ ! -f "$FAKE/open" ] || cat "$FAKE/open" ;;
   "issue view") cat "$FAKE/body" ;;
   "issue edit"|"issue comment"|"issue create")
     echo "$2 $3" >> "$FAKE/calls"
@@ -381,14 +381,23 @@ esac
 """
 
 
-def _alarm(tmp_path: Path, *, result: str, open_issue: str | None, outcome_text: str) -> Path:
-    """Runs the alarm job's step as written, with `FAKE_GH` for `gh`."""
+def _alarm(
+    tmp_path: Path,
+    *,
+    result: str,
+    open_issue: str | None,
+    outcome_text: str = "## Outcome\n\nDone.",
+    body: str = "The weekly base-image watch failed: u\n",
+    status: int = 0,
+) -> Path:
+    """Runs the alarm job's step as written, with `FAKE_GH` for `gh`, and
+    returns the folder that holds what the step asked `gh` to change."""
     (step,) = _watch_workflow()["alarm"]["steps"]
     fake = tmp_path / "fake"
     fake.mkdir()
     (fake / "gh").write_text(FAKE_GH, encoding="utf-8")
     (fake / "gh").chmod(0o755)
-    (fake / "body").write_text("The weekly base-image watch failed: u\n", encoding="utf-8")
+    (fake / "body").write_text(body, encoding="utf-8")
     if open_issue:
         (fake / "open").write_text(open_issue + "\n", encoding="utf-8")
     env = {
@@ -413,14 +422,14 @@ def _alarm(tmp_path: Path, *, result: str, open_issue: str | None, outcome_text:
         text=True,
         check=False,
     )
-    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.returncode == status, done.stdout + done.stderr
     return fake
 
 
 def test_a_passing_run_writes_the_outcome_into_the_open_issue_and_closes_it(
     tmp_path: Path,
 ) -> None:
-    fake = _alarm(tmp_path, result="success", open_issue="280", outcome_text="## Outcome\n\nDone.")
+    fake = _alarm(tmp_path, result="success", open_issue="280")
     calls = (fake / "calls").read_text(encoding="utf-8").splitlines()
     assert calls[0] == "edit 280"
     assert calls[1].startswith("close issue close 280 ")
@@ -428,11 +437,39 @@ def test_a_passing_run_writes_the_outcome_into_the_open_issue_and_closes_it(
     assert len(calls) == 2
     written = (fake / "written").read_text(encoding="utf-8")
     assert written == "The weekly base-image watch failed: u\n\n## Outcome\n\nDone.\n"
+    # The issue it ends is an open one with the watch's own title.
+    listed = (fake / "listed").read_text(encoding="utf-8")
+    assert "--state open" in listed
+    assert 'in:title "Base-image watch: a pinned base image is near' in listed
+    assert "select(.title == env.TITLE)" in listed
 
 
 def test_a_passing_run_with_no_watch_issue_open_changes_nothing(tmp_path: Path) -> None:
-    fake = _alarm(tmp_path, result="success", open_issue=None, outcome_text="## Outcome\n\nDone.")
+    fake = _alarm(tmp_path, result="success", open_issue=None)
     assert not (fake / "calls").exists()
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped"])
+def test_a_run_that_did_not_pass_comments_and_never_closes(tmp_path: Path, result: str) -> None:
+    """Only a pass ends the issue: a render or build error, a scan past its
+    time limit and a skipped scan all comment on the open issue."""
+    fake = _alarm(tmp_path, result=result, open_issue="280")
+    assert (fake / "calls").read_text(encoding="utf-8").splitlines() == ["comment 280"]
+    assert "## Outcome" not in (fake / "written").read_text(encoding="utf-8")
+
+
+def test_a_pass_that_was_handed_no_outcome_leaves_the_issue_open(tmp_path: Path) -> None:
+    fake = _alarm(tmp_path, result="success", open_issue="280", outcome_text="", status=1)
+    assert not (fake / "calls").exists()
+
+
+def test_an_outcome_already_in_the_body_is_not_written_twice(tmp_path: Path) -> None:
+    """A run that wrote the Outcome and then failed to close leaves the next
+    passing run the closing alone."""
+    ended = "The weekly base-image watch failed: u\n\n## Outcome\n\nDone.\n"
+    fake = _alarm(tmp_path, result="success", open_issue="280", body=ended)
+    assert (fake / "written").read_text(encoding="utf-8") == ended
+    assert (fake / "calls").read_text(encoding="utf-8").splitlines()[1].startswith("close ")
 
 
 def test_only_the_alarm_job_can_write_to_an_issue() -> None:

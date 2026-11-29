@@ -130,13 +130,16 @@ jobs:
             if [ -z "$n" ]; then
               echo "The watch passed and no watch issue is open; nothing to do."; exit 0
             fi
-            # The text comes from the scan job (image_watch.outcome). Without
+            # The text comes from the scan job (image_watch.issue_outcome). Without
             # it the issue stays open: an ending is not made up here.
             if [ -z "$OUTCOME" ]; then
               echo "::error::the watch passed but handed over no Outcome; #$n stays open"; exit 1
             fi
             gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/body.md"
-            printf '\n%s\n' "$OUTCOME" >> "$RUNNER_TEMP/body.md"
+            # Not twice: a run that wrote it and then could not close the
+            # issue leaves the next passing run only the closing.
+            grep -qx '## Outcome' "$RUNNER_TEMP/body.md" \
+              || printf '\n%s\n' "$OUTCOME" >> "$RUNNER_TEMP/body.md"
             gh issue edit "$n" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
             gh issue close "$n" --repo "$GITHUB_REPOSITORY" --reason completed
             echo "The watch passed; wrote the Outcome into #$n and closed it."; exit 0

@@ -286,15 +286,15 @@ def issue_body(
     return "\n".join(out) + "\n"
 
 
-def outcome(*, ref: str, run_url: str, watch_grace: int, today: datetime.date) -> str:
+def issue_outcome(*, ref: str, run_url: str, watch_grace: int, today: datetime.date) -> str:
     """The ending the workflow appends to an open watch issue's body when a
     run passes, before it closes the issue as completed (#354)."""
     return (
         "## Outcome\n\n"
         f"Completed on {today.isoformat()}. A run of the base-image watch passed: {run_url}\n\n"
         f"It rendered plinth-template `{ref}` and ran each instance's own `image` job with a"
-        f" grace of {watch_grace} days; every job passed. The workflow wrote this and closed"
-        " the issue.\n"
+        f" grace of {watch_grace} days; every job passed. The watch's workflow wrote this, and"
+        " closes the issue.\n"
     )
 
 
@@ -352,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
         with args.github_output.open("a", encoding="utf-8") as f:
             f.write(f"failed={'true' if failed else 'false'}\n")
             f.write(f"body<<{mark}\n{body if failed else ''}{mark}\n")
-            ending = outcome(
+            ending = issue_outcome(
                 ref=args.ref, run_url=args.run_url, watch_grace=args.grace, today=today
             )
             f.write(f"outcome<<{mark}\n{'' if failed else ending}{mark}\n")
