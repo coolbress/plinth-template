@@ -3511,12 +3511,14 @@ def _installed(tmp: Path) -> set[str]:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_workspace_release_builds_every_package_and_installs_the_root(tmp_path: Path) -> None:
+def test_a_workspace_release_builds_every_package_and_installs_the_root(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """A root that depends on a member of its uv workspace cannot be
     installed from PyPI unless the member is there too: the release builds
     both, and the install check takes the root's wheel alone, with the member
     from `dist/`. `dist/` is what the publish job uploads whole."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out)
     done = _release_build(out, tmp_path)
     for name, step in done.items():
@@ -3536,11 +3538,11 @@ def test_a_workspace_release_builds_every_package_and_installs_the_root(tmp_path
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_workspace_member_keeps_its_own_version(tmp_path: Path) -> None:
+def test_a_workspace_member_keeps_its_own_version(tmp_path: Path, render_copy: RenderCopy) -> None:
     """The tag is the root's version and nothing more: a member at 1.0.0
     beside a root at 0.1.0 builds, and the install check takes the member at
     the version just built."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, member_version="1.0.0")
     tag = _run_step(out, TAG_STEP, {"GITHUB_REF_NAME": "v0.1.0", "RUNNER_TEMP": str(tmp_path)})
     assert tag.returncode == 0, tag.stdout + tag.stderr
@@ -3574,11 +3576,13 @@ def test_only_a_workspace_release_skips_a_file_pypi_already_has(rendered: Path) 
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_workspace_whose_root_is_not_a_package_stops_before_any_upload(tmp_path: Path) -> None:
+def test_a_workspace_whose_root_is_not_a_package_stops_before_any_upload(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """uv builds a workspace's root only when it is a package. Without its
     wheel there is nothing to check the members against or to install, and
     the members alone would be published under the root's tag."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     pyproject = out / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
     table = '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
@@ -3596,10 +3600,12 @@ def test_a_workspace_whose_root_is_not_a_package_stops_before_any_upload(tmp_pat
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_without_a_workspace_the_release_builds_one_package_as_before(tmp_path: Path) -> None:
+def test_without_a_workspace_the_release_builds_one_package_as_before(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """No `[tool.uv.workspace]`: `uv build`, one wheel and one sdist, the
     wheel installed under the lockfile's constraints, nothing else checked."""
-    out = render(tmp_path / "plain", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     subprocess.run(["uv", "lock", "--quiet"], cwd=out, check=True)  # noqa: S607
     done = _release_build(out, tmp_path)
     for name, step in done.items():
@@ -3632,11 +3638,12 @@ WHEEL = MEMBER.replace("-", "_")
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 def test_a_root_tag_leaves_a_listed_member_out_and_takes_it_from_the_index(
     tmp_path: Path,
+    render_copy: RenderCopy,
 ) -> None:
     """A member listed under [tool.plinth.release] own-tags is not built
     for upload on a `v*` tag; the root's range on it is met by a release the
     index already has, and the install check takes that one."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0", need=f"{MEMBER}>=1.0,<2", own_tags=PREFIX)
     index = _stub_index(tmp_path / "index", "0.9.0", "1.0.0")
     done = _release_build(out, tmp_path, index=index)
@@ -3655,11 +3662,11 @@ def test_a_root_tag_leaves_a_listed_member_out_and_takes_it_from_the_index(
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("on_index", [(), ("0.9.0",), ("1.0.0rc1",), ("2.0.0",)])
 def test_a_root_tag_stops_before_any_upload_when_the_index_lacks_the_member(
-    tmp_path: Path, on_index: tuple[str, ...]
+    tmp_path: Path, render_copy: RenderCopy, on_index: tuple[str, ...]
 ) -> None:
     """None of these is a release within `>=1.0,<2`: a pre-release counts
     only where the range names one. The member goes first, the root after."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0", need=f"{MEMBER}>=1.0,<2", own_tags=PREFIX)
     index = _stub_index(tmp_path / "index", *on_index)
     done = _release_build(out, tmp_path, index=index)
@@ -3697,11 +3704,13 @@ def _fake_uv_build(tmp: Path, files: dict[str, str | None]) -> Path:
     return fake
 
 
-def test_a_listed_member_is_left_out_by_its_metadata_not_its_file_name(tmp_path: Path) -> None:
+def test_a_listed_member_is_left_out_by_its_metadata_not_its_file_name(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """An older build backend writes `plinth-fixture-member-1.0.0.tar.gz`,
     hyphens kept: the file is still the listed member's, and it leaves
     dist/ on the root's tag, or it would reach PyPI unreviewed."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _member_files(out, "1.0.0")
     _list_member(out, PREFIX)
     files: dict[str, str | None] = {
@@ -3733,8 +3742,9 @@ def test_a_listed_member_is_left_out_by_its_metadata_not_its_file_name(tmp_path:
 
 def test_a_built_file_without_metadata_stops_a_release_that_lists_a_member(
     tmp_path: Path,
+    render_copy: RenderCopy,
 ) -> None:
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _member_files(out, "1.0.0")
     _list_member(out, PREFIX)
     fake = _fake_uv_build(tmp_path, {"probe-0.1.0.tar.gz": None})
@@ -3762,10 +3772,12 @@ WINDOWS = f"{MEMBER}>=1.0,<2; sys_platform == 'win32'"
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_need_for_another_platform_is_still_checked_on_the_index(tmp_path: Path) -> None:
+def test_a_need_for_another_platform_is_still_checked_on_the_index(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """The check runs on Linux; a need marked for Windows alone would
     resolve to nothing there and let the root out without its member."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0", need=WINDOWS, own_tags=PREFIX)
     done = _release_build(out, tmp_path, index=_stub_index(tmp_path / "index"))
     assert list(done) == [TAG_STEP, BUILD, FIND_ROOT, INDEX_STEP]
@@ -3774,11 +3786,13 @@ def test_a_need_for_another_platform_is_still_checked_on_the_index(tmp_path: Pat
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_need_for_another_platform_is_met_by_a_wheel_for_it(tmp_path: Path) -> None:
+def test_a_need_for_another_platform_is_met_by_a_wheel_for_it(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """A member published only as a Windows wheel meets a Windows-only need:
     the check reads it for that platform, and the Linux install leaves it
     out, as the marker says."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0", need=WINDOWS, own_tags=PREFIX)
     index = _stub_index(tmp_path / "index", "1.0.0", tag="py3-none-win_amd64")
     done = _release_build(out, tmp_path, index=index)
@@ -3789,10 +3803,12 @@ def test_a_need_for_another_platform_is_met_by_a_wheel_for_it(tmp_path: Path) ->
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_two_ranges_under_exclusive_markers_each_keep_their_marker(tmp_path: Path) -> None:
+def test_two_ranges_under_exclusive_markers_each_keep_their_marker(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """Each version found keeps its need's marker, and the install check
     takes the one the runner's platform needs."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     needs = [
         f"{MEMBER}>=1,<3; sys_platform == 'win32'",
         f"{MEMBER}>=1,<2; sys_platform != 'win32'",
@@ -3809,10 +3825,12 @@ def test_two_ranges_under_exclusive_markers_each_keep_their_marker(tmp_path: Pat
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_two_needs_on_one_member_are_met_by_one_version(tmp_path: Path) -> None:
+def test_two_needs_on_one_member_are_met_by_one_version(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """Two needs that both apply on one platform are resolved together: one
     version meets both."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0", need=[f"{MEMBER}>=1,<3", f"{MEMBER}>=1,<2"], own_tags=PREFIX)
     done = _release_build(out, tmp_path, index=_stub_index(tmp_path / "index", "1.0.0", "2.0.0"))
     for name, step in done.items():
@@ -3822,14 +3840,16 @@ def test_two_needs_on_one_member_are_met_by_one_version(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_listed_member_is_installed_within_the_roots_other_needs(tmp_path: Path) -> None:
+def test_a_listed_member_is_installed_within_the_roots_other_needs(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """The index check proves the member is there; it does not choose its
     version. Member 2.0.0 needs `dep>=2`, the root `dep<2`: the install
     check takes member 1.0.0, as anyone installing the root would."""
     dep = "plinth-fixture-dep"
     index = _stub_index(tmp_path / "index", "1.0.0", "2.0.0", requires={"2.0.0": f"{dep}>=2"})
     _stub_index(index, "1.0.0", "2.0.0", name=dep)
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(
         out, "1.0.0", need=[f"{MEMBER}>=1,<3", f"{dep}<2"], own_tags=PREFIX, index=index
     )
@@ -3850,9 +3870,10 @@ FROM_TESTPYPI = "plinth-fixture-from-testpypi"
 
 
 def _testpypi_rehearsal(
-    tmp: Path, monkeypatch: pytest.MonkeyPatch, shadowed: bool, *also: str
+    out: Path, tmp: Path, monkeypatch: pytest.MonkeyPatch, shadowed: bool, *also: str
 ) -> tuple[Path, Path, Path]:
-    """A project and two stub indexes standing for a TestPyPI rehearsal.
+    """`out`, the test's own copy of a library render, made a project with
+    two stub indexes standing for a TestPyPI rehearsal.
     PyPI, uv's default index while locking (the test unsets it before the
     build) and in the install check, has DEP 2.0.0, which the lock takes.
     TestPyPI has MEMBER and each package named in `also` at 1.0.0 and, when
@@ -3869,7 +3890,6 @@ def _testpypi_rehearsal(
     if shadowed:
         _stub_index(testpypi, "0.1.0", name=DEP)
     monkeypatch.setenv("UV_DEFAULT_INDEX", pypi.as_uri())
-    out = render(tmp / "ws", archetype="library", owner="someone")
     pyproject = out / "pyproject.toml"
     text = re.sub(r"\[dependency-groups\]\ndev = \[[^]]*\]\n", "", pyproject.read_text("utf-8"))
     assert "[dependency-groups]" not in text
@@ -3880,13 +3900,15 @@ def _testpypi_rehearsal(
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("shadowed", [True, False])
 def test_a_testpypi_rehearsal_of_a_v_tag_takes_other_needs_from_pypi(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shadowed: bool
+    tmp_path: Path, render_copy: RenderCopy, monkeypatch: pytest.MonkeyPatch, shadowed: bool
 ) -> None:
     """On a `v*` tag the listed member comes from the selected index, though
     PyPI has it too; DEP, pinned by the lockfile at 2.0.0, comes from PyPI,
     though TestPyPI has an older copy under its name. Before #241 the
     shadowed case stopped the install check."""
-    out, pypi, testpypi = _testpypi_rehearsal(tmp_path, monkeypatch, shadowed)
+    out, pypi, testpypi = _testpypi_rehearsal(
+        render_copy(archetype="library", owner="someone"), tmp_path, monkeypatch, shadowed
+    )
     _make_workspace(out, "1.0.0", need=[f"{MEMBER}>=1,<2", f"{DEP}>=2"], own_tags=PREFIX)
     monkeypatch.delenv("UV_DEFAULT_INDEX")
     done = _release_build(out, tmp_path, index=testpypi, pypi=pypi)
@@ -3900,11 +3922,13 @@ def test_a_testpypi_rehearsal_of_a_v_tag_takes_other_needs_from_pypi(
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 def test_a_testpypi_rehearsal_keeps_a_members_marker(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, render_copy: RenderCopy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A listed member the root needs on another platform alone is named
     for the index with its marker, and is not installed here."""
-    out, pypi, testpypi = _testpypi_rehearsal(tmp_path, monkeypatch, True)
+    out, pypi, testpypi = _testpypi_rehearsal(
+        render_copy(archetype="library", owner="someone"), tmp_path, monkeypatch, True
+    )
     other = "win32" if sys.platform != "win32" else "linux"
     need = f"{MEMBER}>=1,<2 ; sys_platform == '{other}'"
     _make_workspace(out, "1.0.0", need=[need, f"{DEP}>=2"], own_tags=PREFIX)
@@ -3919,14 +3943,16 @@ def test_a_testpypi_rehearsal_keeps_a_members_marker(
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 def test_a_local_members_needs_are_not_taken_from_the_index(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, render_copy: RenderCopy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The root needs MEMBER>=1,<3. The local MEMBER 2.0.0 needs `helper`,
     another listed member that is published nowhere; the index has MEMBER
     1.0.0 alone, which does not. The install check names what the root
     itself needs, and takes MEMBER 1.0.0 without `helper`."""
     helper = "plinth-fixture-helper"
-    out, pypi, testpypi = _testpypi_rehearsal(tmp_path, monkeypatch, False)
+    out, pypi, testpypi = _testpypi_rehearsal(
+        render_copy(archetype="library", owner="someone"), tmp_path, monkeypatch, False
+    )
     _make_workspace(out, "2.0.0", need=f"{MEMBER}>=1,<3", own_tags=PREFIX)
     src = out / "packages" / "helper"
     (src / "src" / helper.replace("-", "_")).mkdir(parents=True)
@@ -3962,11 +3988,13 @@ def test_a_local_members_needs_are_not_taken_from_the_index(
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 def test_a_default_groups_need_is_not_taken_from_the_index(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, render_copy: RenderCopy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A listed member that only a default dependency group needs is not
     something the root installs: the install check leaves it out."""
-    out, pypi, testpypi = _testpypi_rehearsal(tmp_path, monkeypatch, True)
+    out, pypi, testpypi = _testpypi_rehearsal(
+        render_copy(archetype="library", owner="someone"), tmp_path, monkeypatch, True
+    )
     _make_workspace(out, "1.0.0", need=f"{DEP}>=2", own_tags=PREFIX)
     pyproject = out / "pyproject.toml"
     pyproject.write_text(
@@ -3987,14 +4015,16 @@ def test_a_default_groups_need_is_not_taken_from_the_index(
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("shadowed", [True, False])
 def test_a_testpypi_rehearsal_of_a_member_tag_takes_other_needs_from_pypi(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shadowed: bool
+    tmp_path: Path, render_copy: RenderCopy, monkeypatch: pytest.MonkeyPatch, shadowed: bool
 ) -> None:
     """On a member's own tag the workspace's other packages come from the
     selected index, though PyPI has them too; DEP, which the member needs
     at the lockfile's 2.0.0, comes from PyPI. Before #241 the shadowed case
     stopped the install check."""
     helper = "plinth-fixture-helper"
-    out, pypi, testpypi = _testpypi_rehearsal(tmp_path, monkeypatch, shadowed, helper)
+    out, pypi, testpypi = _testpypi_rehearsal(
+        render_copy(archetype="library", owner="someone"), tmp_path, monkeypatch, shadowed, helper
+    )
     _make_workspace(out, "1.0.0", own_tags=PREFIX)
     src = out / "packages" / "helper"
     (src / "src" / helper.replace("-", "_")).mkdir(parents=True)
@@ -4021,9 +4051,11 @@ def test_a_testpypi_rehearsal_of_a_member_tag_takes_other_needs_from_pypi(
     assert (site / "plinth_fixture_from_testpypi-1.0.0.dist-info").is_dir()
 
 
-def test_a_member_found_by_a_recursive_glob_is_a_member(tmp_path: Path) -> None:
+def test_a_member_found_by_a_recursive_glob_is_a_member(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """uv reads `**` in `members` across directories; so does the tag check."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     member = out / "packages" / "team" / "sub" / "member"
     member.mkdir(parents=True)
     (member / "pyproject.toml").write_text(
@@ -4043,11 +4075,13 @@ def test_a_member_found_by_a_recursive_glob_is_a_member(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_member_tag_builds_and_installs_that_member_alone(tmp_path: Path) -> None:
+def test_a_member_tag_builds_and_installs_that_member_alone(
+    tmp_path: Path, render_copy: RenderCopy
+) -> None:
     """`<prefix>v1.0.0-rc.1` releases the member at 1.0.0rc1, its version
     in PEP 440's normal form: only its files, built without the workspace's
     sources, and the upload then fails on a file PyPI has."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0rc1", need=f"{MEMBER}>=1.0,<2", own_tags=PREFIX)
     done = _release_build(out, tmp_path, tag=f"{PREFIX}v1.0.0-rc.1")
     for name, step in done.items():
@@ -4064,12 +4098,13 @@ def test_a_member_tag_builds_and_installs_that_member_alone(tmp_path: Path) -> N
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 def test_a_member_tag_installs_its_workspace_needs_at_their_versions_from_the_index(
     tmp_path: Path,
+    render_copy: RenderCopy,
 ) -> None:
     """A member that needs another package of the workspace is installed
     with it at the version its files say, from the index, as whoever
     installs the member will get it; not the newest one the index has."""
     helper = "plinth-fixture-helper"
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _make_workspace(out, "1.0.0", own_tags=PREFIX)
     src = out / "packages" / "helper"
     (src / "src" / helper.replace("-", "_")).mkdir(parents=True)
@@ -4111,11 +4146,11 @@ def test_a_member_tag_installs_its_workspace_needs_at_their_versions_from_the_in
     ],
 )
 def test_a_member_tag_is_compared_with_its_version_after_normalisation(
-    tmp_path: Path, version: str, tag: str, matches: bool
+    tmp_path: Path, render_copy: RenderCopy, version: str, tag: str, matches: bool
 ) -> None:
     """The tag's version and the member's are compared in PEP 440's normal
     form, which spells each release one way: `1.0` is not `1.0.0`."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _member_files(out, version)
     _list_member(out, PREFIX)
     step = _run_step(out, TAG_STEP, {"GITHUB_REF_NAME": PREFIX + tag, "RUNNER_TEMP": str(tmp_path)})
@@ -4142,11 +4177,11 @@ def test_a_member_tag_is_compared_with_its_version_after_normalisation(
     ],
 )
 def test_an_own_tags_list_that_cannot_be_read_stops_the_release(
-    tmp_path: Path, table: str, said: str
+    tmp_path: Path, render_copy: RenderCopy, table: str, said: str
 ) -> None:
     """A wrong list fails every tag, the root's too: what it leaves out of
     an upload, or lets out on its own, would otherwise be a guess."""
-    out = render(tmp_path / "ws", archetype="library", owner="someone")
+    out = render_copy(archetype="library", owner="someone")
     _member_files(out, "1.0.0")
     pyproject = out / "pyproject.toml"
     pyproject.write_text(
@@ -4187,12 +4222,12 @@ def test_a_member_release_is_never_marked_the_latest(rendered: Path) -> None:
 
 @pytest.mark.parametrize("archetype", ["cli", "library"])
 def test_the_how_to_says_how_to_list_a_member_and_in_which_order_to_tag(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """The opt-in, its publisher and environment rule, and the order: the
     member first, the root after. The line that said it was not supported
     is gone."""
-    out = render(tmp_path, archetype=archetype)
+    out = shared_render(archetype=archetype)
     howto = " ".join((out / RELEASE_HOWTO).read_text(encoding="utf-8").split())
     assert "are not supported" not in howto
     assert "## A member released on its own tags" in howto
@@ -4230,11 +4265,13 @@ def _list_member(out: Path, prefix: str) -> None:
 
 
 @pytest.mark.parametrize("archetype", ["cli", "library"])
-def test_the_how_to_says_what_a_workspace_release_needs(tmp_path: Path, archetype: str) -> None:
+def test_the_how_to_says_what_a_workspace_release_needs(
+    shared_render: SharedRender, archetype: str
+) -> None:
     """Each published member needs its own publisher on PyPI, set by a
     person; the tag is the root's version; and a member whose version was
     not raised is skipped, so it is raised when its code changed."""
-    out = render(tmp_path, archetype=archetype)
+    out = shared_render(archetype=archetype)
     howto = " ".join((out / RELEASE_HOWTO).read_text(encoding="utf-8").split())
     assert "## A uv workspace: more than one package" in howto
     assert "one pending publisher for each of them" in howto
@@ -4247,9 +4284,10 @@ def test_the_how_to_says_what_a_workspace_release_needs(tmp_path: Path, archetyp
     assert "every package it publishes needs its own" in refusal
 
 
-def test_backend_sbom_is_of_the_pushed_image(backend: Path) -> None:
+def test_backend_sbom_is_of_the_pushed_image(render_copy: RenderCopy) -> None:
     """Read from the image fetched by its pushed digest, after it started,
     and handed to the job that creates the release."""
+    backend = render_copy(archetype="backend", owner="someone")
     steps = _image_steps(backend)
     names = list(steps)
     make = steps["Make the SBOM of the pushed image"]
@@ -4415,8 +4453,10 @@ def test_the_token_reader_fails_a_download_without_it(label: str, text: str) -> 
 
 
 @pytest.mark.parametrize("archetype", sorted(RELEASE_DOWNLOADS))
-def test_every_release_download_sends_the_token(tmp_path: Path, archetype: str) -> None:
-    out = render(tmp_path, archetype=archetype)
+def test_every_release_download_sends_the_token(
+    shared_render: SharedRender, archetype: str
+) -> None:
+    out = shared_render(archetype=archetype)
     seen, problems = _release_downloads(_workflows(out))
     assert seen == RELEASE_DOWNLOADS[archetype], (seen, problems)
     assert problems == []
@@ -4612,11 +4652,13 @@ FORCE_PUSH_SPELLINGS = [
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_settings_deny_the_force_push_spellings_an_agent_writes(tmp_path: Path, host: str) -> None:
+def test_settings_deny_the_force_push_spellings_an_agent_writes(
+    shared_render: SharedRender, host: str
+) -> None:
     """`Bash(git push --force:*)` matched only `git push --force` written
     first; an agent in auto mode pushed `--force-with-lease` and nothing
     stopped it (plinth #942)."""
-    permissions = _settings(render(tmp_path / host, host=host))["permissions"]
+    permissions = _settings(shared_render(host=host))["permissions"]
     assert isinstance(permissions, dict)
     deny = permissions["deny"]
     wrong = [(cmd, want) for cmd, want in FORCE_PUSH_SPELLINGS if _denied(cmd, deny) != want]
@@ -4634,12 +4676,14 @@ def test_a_trailing_wildcard_matches_the_bare_command_only_when_it_is_the_only_o
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_agents_md_says_what_the_force_push_deny_cannot_stop(tmp_path: Path, host: str) -> None:
+def test_agents_md_says_what_the_force_push_deny_cannot_stop(
+    shared_render: SharedRender, host: str
+) -> None:
     """No sentence promises a permission prompt: in auto mode a command no rule
     matches goes to the classifier, which let a force push through (plinth
     #942). The host's protection is the boundary, and it covers `main` only.
     The spellings are in `.claude/permissions.md`, which `AGENTS.md` names (#352)."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     agents = " ".join((out / "AGENTS.md").read_text().split())
     page = " ".join((out / ".claude" / "permissions.md").read_text().split())
     for text in (agents, page):
@@ -4651,12 +4695,14 @@ def test_agents_md_says_what_the_force_push_deny_cannot_stop(tmp_path: Path, hos
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_settings_allow_uv_only_as_the_documents_spell_it(tmp_path: Path, host: str) -> None:
+def test_settings_allow_uv_only_as_the_documents_spell_it(
+    shared_render: SharedRender, host: str
+) -> None:
     """A `uv sync:*`, `uv lock:*` or `uv build:*` prefix passed an index option
     naming any host with no prompt (plinth #642): a request to a host chosen by
     text the agent read. The rules are the documented spellings, exact, so any
     index option asks; `uv lock` is told nowhere and asks."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     permissions = _settings(out)["permissions"]
     assert isinstance(permissions, dict)
     uv = [a for a in permissions["allow"] if a.startswith("Bash(uv ") and "uv run " not in a]
@@ -4673,14 +4719,16 @@ def test_settings_allow_uv_only_as_the_documents_spell_it(tmp_path: Path, host: 
 
 @pytest.mark.parametrize("heading", ["Reading the run", "Who you work as"])
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_settings_allow_the_style_s_run_reading(tmp_path: Path, host: str, heading: str) -> None:
+def test_settings_allow_the_style_s_run_reading(
+    shared_render: SharedRender, host: str, heading: str
+) -> None:
     """The output style's "Reading the run" commands run before every report on
     a merge; each part of each pipeline is allowed, or every report stops for an
     approval (plinth #570). "Who you work as" reads the identity at a session's
     first task, a resume and before a merge, so its reads are allowed too, each
     as the exact command: a `gh api` prefix would allow writes (plinth #602).
     `Bash(x:*)` allows a prefix, `Bash(x)` the exact part."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     style = (out / ".claude" / "output-styles" / "beginner-or-non-engineer.md").read_text(
         encoding="utf-8"
     )
@@ -4773,7 +4821,7 @@ def _asks_on_purpose(out: Path) -> list[str]:
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_every_command_the_documents_name_is_allowed_or_asks_on_purpose(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """A session whose mode is not `auto` waits for an approval on every command
     `AGENTS.md` or `CONTRIBUTING.md` tells the agent to run that no allow rule
@@ -4782,7 +4830,7 @@ def test_every_command_the_documents_name_is_allowed_or_asks_on_purpose(
     Each such command matches an allow rule, is denied, or is in
     `.claude/permissions.md` as asking on purpose, so an absent rule is a
     decision the next reader can find and not an omission."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     permissions = _settings(out)["permissions"]
     assert isinstance(permissions, dict)
     allow = _bash_rules(permissions["allow"])
@@ -4812,14 +4860,14 @@ def test_every_command_the_documents_name_is_allowed_or_asks_on_purpose(
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_no_allow_rule_reaches_a_write_left_to_ask(tmp_path: Path, host: str) -> None:
+def test_no_allow_rule_reaches_a_write_left_to_ask(shared_render: SharedRender, host: str) -> None:
     """The rules are exact or below the subcommand: `git fetch origin` with no
     `:*`, because a `git fetch` prefix also passes `--upload-pack=<program>`
     and a refspec that rewrites local branches; `git worktree list:*` and
     `git worktree add --no-track -b:*`, which cannot reach `remove`, nor
     `add -B <branch>`, which resets an existing branch's tip (plinth-template
     #94, and its review)."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     permissions = _settings(out)["permissions"]
     assert isinstance(permissions, dict)
     exact, prefixes = _bash_rules(permissions["allow"])
@@ -4842,13 +4890,13 @@ def test_no_allow_rule_reaches_a_write_left_to_ask(tmp_path: Path, host: str) ->
         assert not _matches(write, exact, prefixes), f"{write!r} is allowed: {exact}, {prefixes}"
 
 
-def test_gitlab_settings_do_not_allow_glab_ci_get(tmp_path: Path) -> None:
+def test_gitlab_settings_do_not_allow_glab_ci_get(shared_render: SharedRender) -> None:
     """`glab ci get --with-variables` prints the pipeline's variables, secrets
     among them, and a Bash rule matches the written text, so a deny on the flag
     is passed by a quoted spelling (plinth #570, third-party review). The style
     reads the pipeline's ID with `glab mr view` instead, and no rule allows
     `glab ci get`: it asks first, however it is spelt."""
-    permissions = _settings(render(tmp_path / "gitlab", host="gitlab"))["permissions"]
+    permissions = _settings(shared_render(host="gitlab"))["permissions"]
     assert isinstance(permissions, dict)
     assert not any(a.startswith("Bash(glab ci get") for a in permissions["allow"]), permissions
     assert not any("with-variables" in d for d in permissions["deny"]), (
@@ -4902,10 +4950,10 @@ STYLE = "Beginner or non-engineer"
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_output_style_is_on_by_default(tmp_path: Path, host: str) -> None:
+def test_output_style_is_on_by_default(shared_render: SharedRender, host: str) -> None:
     """The style ships and the project settings select it, on both hosts
     (plinth #555); a person turns it off in `.claude/settings.local.json`."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     style = out / ".claude" / "output-styles" / "beginner-or-non-engineer.md"
     assert style.is_file()
     _, head, body = style.read_text(encoding="utf-8").split("---", 2)
@@ -4979,10 +5027,10 @@ def test_output_style_is_on_by_default(tmp_path: Path, host: str) -> None:
     assert '"outputStyle": "default"' in readme
 
 
-def test_the_gitlab_style_names_the_backend_s_own_job(tmp_path: Path) -> None:
+def test_the_gitlab_style_names_the_backend_s_own_job(shared_render: SharedRender) -> None:
     """A backend's `docker-image` job writes no Verdict; the style says its
     GitLab status is its verdict rather than calling it not a pass (#563)."""
-    out = render(tmp_path / "gl-backend", host="gitlab", archetype="backend")
+    out = shared_render(host="gitlab", archetype="backend")
     style = out / ".claude" / "output-styles" / "beginner-or-non-engineer.md"
     flat = " ".join(style.read_text(encoding="utf-8").split())
     assert "such as `docker-image`, writes no `Verdict`" in flat
@@ -4990,13 +5038,13 @@ def test_the_gitlab_style_names_the_backend_s_own_job(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_one_reporting_contract_states_the_identity(tmp_path: Path, host: str) -> None:
+def test_one_reporting_contract_states_the_identity(shared_render: SharedRender, host: str) -> None:
     """The output style is the one reporting contract; AGENTS.md no longer
     points at a second one in plinth's arsenal (plinth #602). It says which
     account the agent works under at a session's first task, a resume and
     before a merge, as read in that session, and never infers a separated
     merge from one sign-in read."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     agents = (out / "AGENTS.md").read_text(encoding="utf-8")
     assert "five-item shape" not in agents
     assert "At four moments only" not in agents
@@ -5135,13 +5183,13 @@ def test_one_pre_commit_skill_cleans_up_then_runs_the_checks(rendered: Path) -> 
     ],
 )
 def test_verify_runs_the_program_and_reports_what_it_saw(
-    tmp_path: Path, archetype: str, test_file: str
+    shared_render: SharedRender, archetype: str, test_file: str
 ) -> None:
     """`verify` ran the checks, not the program (plinth #476). Its last step runs
     the one test of what a person runs and writes the evidence into the report:
     the command, the exit status, the first lines of output, the commit (#109).
     Still one skill: #496 measured one as being run."""
-    out = render(tmp_path / archetype, archetype=archetype)
+    out = shared_render(archetype=archetype)
     assert sorted(p.name for p in (out / ".claude" / "skills").iterdir()) == ["verify"]
     body = _project_skill_body(out, "verify")
     step = " ".join(body[body.find("## 3. Run the program") :].split())
@@ -5160,10 +5208,10 @@ def test_verify_runs_the_program_and_reports_what_it_saw(
     assert "the test that runs the program" in head, head
 
 
-def test_web_verify_is_the_checks_alone(tmp_path: Path) -> None:
+def test_web_verify_is_the_checks_alone(shared_render: SharedRender) -> None:
     """The web archetype has no single entry-point test here: its skill is the
     two steps it was, word for word."""
-    out = render(tmp_path / "web", archetype="web")
+    out = shared_render(archetype="web")
     body = _project_skill_body(out, "verify")
     assert body.count("\n## ") == 2, "web's verify gained a step"
     assert "runs the checks, not the app" in " ".join(body.split())
@@ -5171,13 +5219,13 @@ def test_web_verify_is_the_checks_alone(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("host", "request_"), [("github", "pull"), ("gitlab", "merge")])
 def test_touched_tests_while_working_the_whole_block_once(
-    tmp_path: Path, host: str, request_: str
+    shared_render: SharedRender, host: str, request_: str
 ) -> None:
     """Every session ran the whole block on every change: on one laptop eleven
     full suites ran at once, and a 7-minute run took 52 (#284). While working,
     the tests of what changed; the block once before the pull request, with
     CI as the gate; a check not run is named, not passed over."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     agents = " ".join((out / "AGENTS.md").read_text(encoding="utf-8").split())
     skill = " ".join(_project_skill_body(out, "verify").split())
     for text in (agents, skill):
@@ -5268,8 +5316,10 @@ def _every_agents_md_render() -> list[dict[str, str]]:
 
 
 @pytest.mark.parametrize("answers", _every_agents_md_render(), ids=lambda a: "-".join(a.values()))
-def test_every_agents_md_stays_within_60_lines(tmp_path: Path, answers: dict[str, str]) -> None:
-    lines = (render(tmp_path, **answers) / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+def test_every_agents_md_stays_within_60_lines(
+    shared_render: SharedRender, answers: dict[str, str]
+) -> None:
+    lines = (shared_render(**answers) / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(lines) <= 60, (
         f"AGENTS.md is {len(lines)} lines; everything in it is loaded every turn"
     )
@@ -5294,10 +5344,10 @@ LISTED_SKILLS = (
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_a_listed_skill_is_never_named_as_installed(tmp_path: Path, host: str) -> None:
+def test_a_listed_skill_is_never_named_as_installed(shared_render: SharedRender, host: str) -> None:
     """A paragraph that sends the agent to a listed skill says how to install it;
     `/ask-matt` recommended skills plinth does not install (plinth #593)."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     called = re.compile(r"/(?:mattpocock-skills:)?(" + "|".join(LISTED_SKILLS) + r")\b")
     assert called.search("then `/wayfinder` it"), "the gate does not catch a planted call"
     hits = []
@@ -5372,7 +5422,7 @@ _BEHIND_OR_CURRENT = {
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_several_open_requests_merge_one_at_a_time(tmp_path: Path, host: str) -> None:
+def test_several_open_requests_merge_one_at_a_time(shared_render: SharedRender, host: str) -> None:
     """Every merge leaves every other open request behind `main`; nine sessions
     each bringing their own up to date pushed each other behind, one three
     times in an hour, until one session merged them one at a time
@@ -5380,7 +5430,7 @@ def test_several_open_requests_merge_one_at_a_time(tmp_path: Path, host: str) ->
     its existing line, and step 7 gives the sequence, the reason and what an
     edited description starts on this host."""
     noun, head, pin, edited = _ONE_AT_A_TIME[host]
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     agents = (out / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     opening = f"- Merge only when the person says so for that {noun}"
     bullet = [line for line in agents if line.startswith(opening)]
@@ -5428,14 +5478,16 @@ def test_ai_attribution_is_assisted_by_only(rendered: Path) -> None:
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_assisted_by_has_one_example_and_one_line_per_model(tmp_path: Path, host: str) -> None:
+def test_assisted_by_has_one_example_and_one_line_per_model(
+    shared_render: SharedRender, host: str
+) -> None:
     """The example lived only in the description template's comment, which a
     session writing through `gh pr create --body` or `glab mr create
     --description` never sees; 67 lines named
     the same tool three ways (#163). AGENTS.md and CONTRIBUTING.md give the
     Linux kernel's form with one example, one line for each model the work
     used, and the description template agrees."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     example = "`Assisted-by: Claude:claude-opus-5-5`"
     template = (
         out / ".github" / "PULL_REQUEST_TEMPLATE.md"
@@ -5457,13 +5509,13 @@ def test_assisted_by_has_one_example_and_one_line_per_model(tmp_path: Path, host
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_a_split_ticket_divides_its_criteria_and_not_verified_is_always_there(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """An audit of 69 agent-written pull requests (#170): three of a split
     ticket left the division of criteria implicit and a closing one did not
     list what earlier ones had met; all four with no not-verified statement
     were small, where with nothing to report the line was dropped."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     noun, other = (
         ("pull request", "merge request") if host == "github" else ("merge request", "pull request")
     )
@@ -5484,13 +5536,13 @@ def test_a_split_ticket_divides_its_criteria_and_not_verified_is_always_there(
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_the_description_form_asks_what_was_checked_and_which_review_ran(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """The person's own check and the review left no trace when skipped
     (coolbress/plinth#810): plinth's description check reads a `What I checked
     myself` section and a `Review:` line, and warns when one is empty or says
     only "done". The form carries both, each with what goes in it."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     template = (
         out / ".github" / "PULL_REQUEST_TEMPLATE.md"
         if host == "github"
@@ -5715,12 +5767,12 @@ def test_task_form_asks_what_done_means(rendered: Path) -> None:
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_issue_title_is_a_sentence_and_a_spec_ticket_keeps_its_id(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """An issue title is a sentence, not a pull request's `type(scope):` form,
     and a ticket cut from a spec keeps its id and original title beside the
     parent's `#N` (plinth #746), on both hosts."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     tracker = (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8")
     assert "- **Title**: one sentence saying what the issue does" in tracker
     change = "pull request" if host == "github" else "merge request"
@@ -5739,13 +5791,15 @@ def test_issue_title_is_a_sentence_and_a_spec_ticket_keeps_its_id(
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_issue_tracker_says_how_to_pick_a_kind_before_the_table(tmp_path: Path, host: str) -> None:
+def test_issue_tracker_says_how_to_pick_a_kind_before_the_table(
+    shared_render: SharedRender, host: str
+) -> None:
     """A session creating an issue from the CLI never sees a form and leaned to
     `task`: a decision opened as a task, a map with no kind label (#160). Three
     rules stand before the kinds table, on both hosts: the result decides the
     kind, a record comes before the task that waits on it, and a kind label is
     read back after creating."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     tracker = (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8")
     section = tracker.split("## Four kinds of issue", 1)[1].split("## ", 1)[0]
     before_table = " ".join(section.split("| Kind |", 1)[0].split())
@@ -5776,12 +5830,12 @@ def test_issue_tracker_says_how_to_pick_a_kind_before_the_table(tmp_path: Path, 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_a_ready_bug_gains_acceptance_criteria_below_the_forms_fields(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """The Bug form has no acceptance criteria, which `/implement` reads. The
     form stays a reporter's form; a `bug` made `ready-for-agent` gains them
     below its fields, in the same issue (plinth #957), on both hosts."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     tracker = (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8")
     (row,) = [line for line in tracker.splitlines() if "Bug (`bug`)" in line]
     assert row.startswith("| A defect, reported by anyone"), row
@@ -5800,13 +5854,13 @@ def _where_records_go(tracker: str) -> str:
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_issue_tracker_says_the_map_is_not_the_log(tmp_path: Path, host: str) -> None:
+def test_issue_tracker_says_the_map_is_not_the_log(shared_render: SharedRender, host: str) -> None:
     """A project's map took one dated line per merge, decision and note until its
     body passed GitHub's 65,536-character limit, and a refused proposal was made
     again by a session that could not find the refusal (#269). One table says
     where each kind of record goes, and two sentences say what the map is not
     for, on both hosts, next to the map's section."""
-    out = render(tmp_path / host, host=host)
+    out = shared_render(host=host)
     tracker = (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8")
     section = _where_records_go(tracker)
     assert tracker.index("## Where each record goes") < tracker.index("## Wayfinding operations")
@@ -5855,10 +5909,10 @@ def test_issue_tracker_says_the_map_is_not_the_log(tmp_path: Path, host: str) ->
 
 @pytest.mark.parametrize("answers", _every_agents_md_render(), ids=lambda a: "-".join(a.values()))
 def test_every_render_says_where_eight_kinds_of_record_go(
-    tmp_path: Path, answers: dict[str, str]
+    shared_render: SharedRender, answers: dict[str, str]
 ) -> None:
     """Every archetype on each host renders the page with the whole table (#269)."""
-    tracker = (render(tmp_path, **answers) / "docs" / "agents" / "issue-tracker.md").read_text(
+    tracker = (shared_render(**answers) / "docs" / "agents" / "issue-tracker.md").read_text(
         encoding="utf-8"
     )
     rows = [line for line in _where_records_go(tracker).splitlines() if line.startswith("| ")]
@@ -5879,7 +5933,7 @@ def _records_language(language: str) -> str:
 @pytest.mark.parametrize("language", ["English", "Korean", None, " "])
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_agents_md_states_the_records_language(
-    tmp_path: Path, host: str, language: str | None
+    shared_render: SharedRender, host: str, language: str | None
 ) -> None:
     """A session wrote a map and 31 child records in the person's language: the
     only sentence on it named no issues and stated no convention (#290). The
@@ -5887,7 +5941,7 @@ def test_agents_md_states_the_records_language(
     its records in Korean says so without editing a template-owned line (#331).
     `None` is a render that does not answer it, and a blank answer (no validator
     refuses one, #323) reads as English rather than leaving the sentence broken."""
-    out = render(tmp_path, host=host, records_language=language)
+    out = shared_render(host=host, records_language=language)
     lines = (out / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(lines) <= 60, "AGENTS.md is past its cap"
     request = "pull requests" if host == "github" else "merge requests"
@@ -5912,12 +5966,12 @@ _PLACEHOLDER = "> One line saying what this is."
     ids=["given", "empty", "unanswered"],
 )
 def test_readme_opens_with_the_description_or_the_placeholder(
-    tmp_path: Path, host: str, description: str | None
+    shared_render: SharedRender, host: str, description: str | None
 ) -> None:
     """A description given at creation reached only the GitHub repository page,
     which no agent reads (#331). Rendered as written, quote, `#`, `|` and Hangul
     included; without one, the placeholder stays."""
-    out = render(tmp_path, host=host, description=description)
+    out = shared_render(host=host, description=description)
     lines = (out / "README.md").read_text(encoding="utf-8").splitlines()
     assert lines[:2] == ["# probe", ""], lines[:2]
     assert lines[2] == (f"> {description}" if description else _PLACEHOLDER), lines[2]
@@ -5960,12 +6014,14 @@ def _table_sections(tracker: str) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_issue_tracker_has_a_skeleton_per_record_kind(tmp_path: Path, host: str) -> None:
+def test_issue_tracker_has_a_skeleton_per_record_kind(
+    shared_render: SharedRender, host: str
+) -> None:
     """None of 31 child records had a record's sections, and their titles took
     the kind word in translation (#290). Each kind has a fenced skeleton under
     its own heading: its label, its English title prefix in the create command,
     and exactly the sections the kinds table names for it."""
-    tracker = (render(tmp_path, host=host) / "docs/agents/issue-tracker.md").read_text(
+    tracker = (shared_render(host=host) / "docs/agents/issue-tracker.md").read_text(
         encoding="utf-8"
     )
     assert "\n## Record skeletons\n" in tracker, "issue-tracker.md has no skeletons"
@@ -5993,11 +6049,13 @@ def test_issue_tracker_has_a_skeleton_per_record_kind(tmp_path: Path, host: str)
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_wayfinding_creates_a_child_from_its_skeleton(tmp_path: Path, host: str) -> None:
+def test_wayfinding_creates_a_child_from_its_skeleton(
+    shared_render: SharedRender, host: str
+) -> None:
     """The `/wayfinder` skill's ticket is `## Question` alone, answered in a
     comment, with only `wayfinder:` labels; this page's records are not (#290).
     The wayfinding steps say which wins and how to mend records already written."""
-    tracker = (render(tmp_path, host=host) / "docs/agents/issue-tracker.md").read_text(
+    tracker = (shared_render(host=host) / "docs/agents/issue-tracker.md").read_text(
         encoding="utf-8"
     )
     section = tracker.split("\n## Wayfinding operations\n", 1)[1].split("\n## ", 1)[0]
@@ -6058,10 +6116,10 @@ def test_contributing_reads_the_two_fields_first(rendered: Path) -> None:
         assert must in line[0], f"CONTRIBUTING.md's two-fields rule no longer says: {must}"
 
 
-def test_owner_issue_forms_leave_the_two_fields_to_the_owner(tmp_path: Path) -> None:
+def test_owner_issue_forms_leave_the_two_fields_to_the_owner(shared_render: SharedRender) -> None:
     """With the owner's own forms the template writes none, so the two fields
     exist only when that issue has them, which is how AGENTS.md says it (#111)."""
-    out = render(tmp_path / "p", owner="someone", owner_has_issue_forms=True)
+    out = shared_render(owner="someone", owner_has_issue_forms=True)
     # The exclude leaves the folder itself, empty: git does not commit it.
     assert not [p for p in (out / ".github").rglob("*") if "ISSUE_TEMPLATE" in p.parts[:-1]]
     assert "When the issue has" in (out / "CONTRIBUTING.md").read_text(encoding="utf-8")
@@ -6306,12 +6364,10 @@ def test_no_code_of_conduct_unless_asked_for(rendered: Path) -> None:
     assert re.search(r"^code_of_conduct: false$", answers, re.M), "an update would ask again"
 
 
-def test_a_code_of_conduct_asked_for_names_its_contact(tmp_path: Path) -> None:
+def test_a_code_of_conduct_asked_for_names_its_contact(shared_render: SharedRender) -> None:
     """Yes renders Contributor Covenant 3.0 with the contact in the report
     line, and none of its placeholders; both answers are recorded."""
-    out = render(
-        tmp_path / "p", code_of_conduct=True, code_of_conduct_contact="conduct@example.org"
-    )
+    out = shared_render(code_of_conduct=True, code_of_conduct_contact="conduct@example.org")
     text = (out / "CODE_OF_CONDUCT.md").read_text(encoding="utf-8")
     assert text.startswith("# Contributor Covenant 3.0 Code of Conduct")
     assert "To report a possible violation, contact the maintainer at conduct@example.org." in text
@@ -6328,11 +6384,10 @@ def test_a_code_of_conduct_needs_a_contact(tmp_path: Path) -> None:
         render(tmp_path / "p", code_of_conduct=True, code_of_conduct_contact="  ")
 
 
-def test_the_owners_code_of_conduct_wins(tmp_path: Path) -> None:
+def test_the_owners_code_of_conduct_wins(shared_render: SharedRender) -> None:
     """GitHub reads the owner's when the repository has none, so none is
     rendered, even when a yes is passed, and the question is not asked."""
-    out = render(
-        tmp_path / "p",
+    out = shared_render(
         owner_has_code_of_conduct=True,
         code_of_conduct=True,
         code_of_conduct_contact="conduct@example.org",
@@ -6343,23 +6398,22 @@ def test_the_owners_code_of_conduct_wins(tmp_path: Path) -> None:
     assert not re.search(r"^code_of_conduct", answers, re.M), "asked although the owner has one"
 
 
-def test_the_owners_security_policy_wins(tmp_path: Path) -> None:
+def test_the_owners_security_policy_wins(shared_render: SharedRender) -> None:
     """SECURITY.md is rendered unless the owner publishes one (coolbress/plinth#772)."""
-    out = render(tmp_path / "p", owner="someone", owner_has_security_policy=True)
+    out = shared_render(owner="someone", owner_has_security_policy=True)
     assert not (out / "SECURITY.md").exists()
     assert "owner_has_security_policy: true" in (out / ".copier-answers.yml").read_text(
         encoding="utf-8"
     )
-    assert (render(tmp_path / "own", owner="someone") / "SECURITY.md").is_file()
+    assert (shared_render(owner="someone") / "SECURITY.md").is_file()
 
 
 def test_on_gitlab_the_owner_answers_are_not_asked_and_both_files_follow_the_answer(
-    tmp_path: Path,
+    shared_render: SharedRender,
 ) -> None:
     """GitLab reads no `.github`, so SECURITY.md is always rendered there and
     the code of conduct is still offered."""
-    out = render(
-        tmp_path / "gl",
+    out = shared_render(
         host="gitlab",
         owner_has_security_policy=True,
         owner_has_code_of_conduct=True,
@@ -6380,15 +6434,15 @@ OWN_FORMS = [
 ]
 
 
-def test_the_answers_file_records_the_owner_answers(tmp_path: Path) -> None:
+def test_the_answers_file_records_the_owner_answers(shared_render: SharedRender) -> None:
     """Recorded, an update keeps them; unrecorded, an update read both as
     false (coolbress/plinth#726). On GitLab nothing under `.github/` is
     written, so neither is asked or recorded there."""
-    github = render(tmp_path / "gh", owner_has_issue_forms=True, owner_has_pr_template=True)
+    github = shared_render(owner_has_issue_forms=True, owner_has_pr_template=True)
     answers = (github / ".copier-answers.yml").read_text(encoding="utf-8")
     assert "owner_has_issue_forms: true" in answers
     assert "owner_has_pr_template: true" in answers
-    gitlab = render(tmp_path / "gl", host="gitlab")
+    gitlab = shared_render(host="gitlab")
     assert "owner_has" not in (gitlab / ".copier-answers.yml").read_text(encoding="utf-8")
 
 
@@ -6481,12 +6535,14 @@ def test_agents_md_ties_criteria_to_tests(rendered: Path) -> None:
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_a_returning_session_finds_what_is_still_owed(tmp_path: Path, host: str) -> None:
+def test_a_returning_session_finds_what_is_still_owed(
+    shared_render: SharedRender, host: str
+) -> None:
     """Six sessions read "Coming back" as open issues only and missed an item
     kept in a closed issue; the one arm without the rule found it in `git log`
     (coolbress/plinth#832, #215). So the list adds the recent commits, and an
     item still owed goes where a read of open issues finds it."""
-    out = render(tmp_path, host=host)
+    out = shared_render(host=host)
     agents = (out / "AGENTS.md").read_text(encoding="utf-8")
     line = [ln for ln in agents.splitlines() if ln.startswith("- Coming back:")]
     assert len(line) == 1, "AGENTS.md has no one Coming back line"
