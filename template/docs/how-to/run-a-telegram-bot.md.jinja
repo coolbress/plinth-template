@@ -27,7 +27,10 @@ sketch below skips commands (`~filters.COMMAND`): to answer one, add a
 
 [@BotFather](https://t.me/BotFather) makes the bot and gives its token. It
 goes into Render's Environment as `BOT_TOKEN`, never into a chat, with
-Claude Code or anyone else, and never into a commit.
+Claude Code or anyone else, and never into a commit. It is part of the
+address of every request the bot makes, which the HTTP library logs, so the
+sketch below turns those log lines off. A token that reached a log is
+revoked with @BotFather, and the new one goes into Render.
 
 ## Connect it
 
@@ -43,6 +46,9 @@ def main() -> int:
     from telegram.ext import Application, ContextTypes, MessageHandler, filters
 
     configure()
+    # httpx logs each request's address at INFO, and Telegram's addresses
+    # carry the token: keep those lines out of the logs.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if update.message is None or update.message.text is None:

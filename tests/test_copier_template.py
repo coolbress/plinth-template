@@ -9840,6 +9840,8 @@ HOWTO_LINES = {
         "into Render's Environment as `BOT_TOKEN`, never into a chat",
         "(https://telegram.org/privacy-tpa)",
         "no later than 30 days",
+        # Its token is in every request's address, which httpx logs at INFO.
+        'logging.getLogger("httpx").setLevel(logging.WARNING)',
     ),
 }
 WORKER_FILES = ("src/probe/bot.py", "tests/test_bot.py", *HOWTO_LINES)
