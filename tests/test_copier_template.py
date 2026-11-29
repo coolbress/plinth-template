@@ -2288,9 +2288,14 @@ def test_agents_names_the_guide_for_what_to_do_next(shared_render: SharedRender)
     it (#234). One line of its own names it; the arsenal line stays."""
     agents = (shared_render() / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(agents) <= 60, "AGENTS.md is past its cap"
-    guide = [ln for ln in agents if "/plinth:guide" in ln]
-    assert len(guide) == 1, "AGENTS.md does not name /plinth:guide on one line"
-    assert guide[0].startswith("- Asked what to do next"), guide[0]
+    guide = [ln for ln in agents if ln.startswith("- Asked what to do next")]
+    assert len(guide) == 1, "AGENTS.md has no one line for what to do next"
+    # Coming back names the guide too since #372; no other line does.
+    named = [ln for ln in agents if "/plinth:guide" in ln]
+    assert [ln.split(":", 1)[0] for ln in named] == [
+        "- Asked what to do next, which tool now, or where the project is",
+        "- Coming back",
+    ], named
     assert "type `/plinth:guide`" in guide[0], "the line does not say the person types it"
     # Which tool now is the guide's; the arsenal says what exists (#352).
     assert "which tool now" in guide[0], guide[0]
