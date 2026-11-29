@@ -9817,7 +9817,34 @@ def test_an_existing_project_updates_with_every_file_unchanged(
 # A `backend` that runs as a Render background worker (coolbress/plinth#1072).
 
 BEFORE_RENDER_WORKER = "v1.53.0"
-WORKER_FILES = ("src/probe/bot.py", "tests/test_bot.py")
+#: A page each on connecting a platform's client, and what it must say: how
+#: the bot connects, the token, and the platform's rules, linked.
+HOWTO_LINES = {
+    "docs/how-to/run-a-discord-bot.md": (
+        "(https://docs.discord.com/developers/events/gateway)",
+        "Message Content intent, a privileged one",
+        "into Render's Environment as `BOT_TOKEN`, never into a chat",
+        "(https://docs.discord.com/developers/policies-and-agreements/developer-policy)",
+    ),
+    "docs/how-to/run-a-slack-bot.md": (
+        "(https://docs.slack.dev/apis/events-api/using-socket-mode)",
+        "with no public HTTP address",
+        "`connections:write`",
+        "`SLACK_APP_TOKEN`",
+        "(https://docs.slack.dev/developer-policy/)",
+        "data may not be used to train an LLM",
+    ),
+    "docs/how-to/run-a-telegram-bot.md": (
+        "(https://core.telegram.org/bots/api#getting-updates)",
+        "not longer than 24 hours",
+        "into Render's Environment as `BOT_TOKEN`, never into a chat",
+        "(https://telegram.org/privacy-tpa)",
+        "no later than 30 days",
+        # Its token is in every request's address, which httpx logs at INFO.
+        'logging.getLogger("httpx").setLevel(logging.WARNING)',
+    ),
+}
+WORKER_FILES = ("src/probe/bot.py", "tests/test_bot.py", *HOWTO_LINES)
 #: The privacy notice's headings, and the platforms' rules it links.
 PRIVACY_LINES = (
     "**What the bot reads:**",
@@ -9898,6 +9925,19 @@ def test_a_worker_has_one_render_worker_its_token_a_secret_and_its_readme(tmp_pa
     assert "on Render, the worker's Environment (`render.yaml` names the key" in _flat(
         both / "README.md"
     )
+
+
+def test_a_worker_has_a_page_per_platform_linked_from_its_readme(tmp_path: Path) -> None:
+    out = render(tmp_path, archetype="backend", render_worker=True)
+    readme = _flat(out / "README.md")
+    for name, lines in HOWTO_LINES.items():
+        page = _flat(out / name)
+        for line in (*lines, "**This is not legal advice.**"):
+            assert line in page, (name, line)
+        assert f"]({name})" in readme, name
+        # The sketch replaces `main()` and imports the library there, so the
+        # project's tests never load it.
+        assert "```python\ndef main() -> int:\n    " in (out / name).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(

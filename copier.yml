@@ -139,6 +139,12 @@ _exclude:
   # with it.
   - "{% if archetype == 'web' or archetype == 'dashboard' or host == 'gitlab' %}docs/how-to/publish-a-release.md{% endif %}"
   # The directory stays: `undo-a-merged-change.md` is in every render (#199).
+  # A `backend` that runs as a Render background worker (`render_worker`
+  # below): a page each on connecting a Discord, Slack or Telegram bot
+  # (coolbress/plinth#1072).
+  - "{% if not (archetype == 'backend' and render_worker | string | lower == 'true') %}docs/how-to/run-a-discord-bot.md{% endif %}"
+  - "{% if not (archetype == 'backend' and render_worker | string | lower == 'true') %}docs/how-to/run-a-slack-bot.md{% endif %}"
+  - "{% if not (archetype == 'backend' and render_worker | string | lower == 'true') %}docs/how-to/run-a-telegram-bot.md{% endif %}"
   # Render's Blueprint, only where the app runs on Render (`hosting` below).
   # A `backend` that runs as a Render background worker has one too, with
   # one worker (`render_worker` below).
