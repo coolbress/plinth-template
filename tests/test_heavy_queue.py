@@ -21,16 +21,16 @@ from pathlib import Path
 
 import pytest
 
-from template_render import render
+from template_render.shared import SharedRender
 
 #: The script's exit status when its command did not run because the slots
 #: stayed busy: EX_TEMPFAIL, distinct from any status pytest returns.
 BUSY = 75
 
 
-@pytest.fixture(scope="module")
-def heavy(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("heavy")) / "scripts" / "heavy.sh"
+@pytest.fixture
+def heavy(shared_render: SharedRender) -> Path:
+    return shared_render() / "scripts" / "heavy.sh"
 
 
 def _env(tmp_path: Path, **settings: str) -> dict[str, str]:
@@ -82,8 +82,10 @@ def _wait_for(path: Path, seconds: float = 10) -> None:
 
 
 @pytest.mark.parametrize("archetype", ["cli", "library", "backend", "data-ml", "web"])
-def test_every_archetype_renders_the_script_executable(tmp_path: Path, archetype: str) -> None:
-    script = render(tmp_path, archetype=archetype) / "scripts" / "heavy.sh"
+def test_every_archetype_renders_the_script_executable(
+    shared_render: SharedRender, archetype: str
+) -> None:
+    script = shared_render(archetype=archetype) / "scripts" / "heavy.sh"
     assert script.is_file(), f"{archetype} has no scripts/heavy.sh"
     assert os.access(script, os.X_OK), "scripts/heavy.sh is not executable"
 
@@ -134,10 +136,12 @@ def test_a_wait_limit_of_0_gives_up_on_a_busy_slot(start: Start, tmp_path: Path)
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_agents_md_runs_the_whole_suite_through_the_queue(tmp_path: Path, host: str) -> None:
+def test_agents_md_runs_the_whole_suite_through_the_queue(
+    shared_render: SharedRender, host: str
+) -> None:
     """The block's `pytest` waits for a slot, with no prompt; the narrow run of
     the touched tests does not queue. CI never reads `AGENTS.md`."""
-    out = render(tmp_path, host=host)
+    out = shared_render(host=host)
     agents = (out / "AGENTS.md").read_text(encoding="utf-8")
     block = agents.split("```bash\n", 1)[1].split("```", 1)[0]
     assert re.search(r"^scripts/heavy\.sh uv run pytest(?=\s)", block, re.M), block
