@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from template_render import TEMPLATE_ROOT, render
+from template_render import TEMPLATE_ROOT
+from template_render.shared import SharedRender
 
 HOSTS = ["github", "gitlab"]
 BYTE_CAP = 8192
@@ -55,9 +56,9 @@ def _flat(path: Path) -> str:
 
 @pytest.mark.parametrize("answers", _renders(), ids=lambda a: "-".join(a.values()))
 def test_every_always_bullet_names_the_machine_that_holds_it(
-    tmp_path: Path, answers: dict[str, str]
+    shared_render: SharedRender, answers: dict[str, str]
 ) -> None:
-    out = render(tmp_path, **answers)
+    out = shared_render(**answers)
     text = (out / "AGENTS.md").read_text(encoding="utf-8")
     bullets = _section(text, "## Always")
     assert bullets, "AGENTS.md has no ## Always bullets"
@@ -72,10 +73,12 @@ def test_every_always_bullet_names_the_machine_that_holds_it(
     _renders() + [{"archetype": a, **_LONG} for a in ("library", "backend", "data-ml")],
     ids=lambda a: "-".join(a.values()),
 )
-def test_agents_md_stays_within_its_byte_cap(tmp_path: Path, answers: dict[str, str]) -> None:
+def test_agents_md_stays_within_its_byte_cap(
+    shared_render: SharedRender, answers: dict[str, str]
+) -> None:
     """The 60-line test passed while the file grew through long lines, to
     14,260 bytes on the v1.51.0 `cli` render."""
-    size = len((render(tmp_path, **answers) / "AGENTS.md").read_bytes())
+    size = len((shared_render(**answers) / "AGENTS.md").read_bytes())
     assert size <= BYTE_CAP, f"AGENTS.md is {size} bytes; the cap is {BYTE_CAP}"
 
 
@@ -88,9 +91,9 @@ _ASK_FIRST = (
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_ask_first_holds_the_rules_no_machine_holds(tmp_path: Path, host: str) -> None:
+def test_ask_first_holds_the_rules_no_machine_holds(shared_render: SharedRender, host: str) -> None:
     pr = "merge request" if host == "gitlab" else "pull request"
-    text = (render(tmp_path, host=host) / "AGENTS.md").read_text(encoding="utf-8")
+    text = (shared_render(host=host) / "AGENTS.md").read_text(encoding="utf-8")
     bullets = _section(text, "## Ask first")
     for start in _ASK_FIRST:
         assert any(b.startswith(start.format(pr=pr)) for b in bullets), f"Ask first lacks {start}"
@@ -139,8 +142,8 @@ _MOVED = {
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_each_moved_rule_is_on_its_new_page(tmp_path: Path, host: str) -> None:
-    out = render(tmp_path, host=host)
+def test_each_moved_rule_is_on_its_new_page(shared_render: SharedRender, host: str) -> None:
+    out = shared_render(host=host)
     for page, phrases in _MOVED.items():
         text = _flat(out / page)
         missing = [p for p in phrases if p not in text]
@@ -158,8 +161,10 @@ def _anchors(page: Path) -> set[str]:
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_every_link_in_agents_md_reaches_a_page_and_heading(tmp_path: Path, host: str) -> None:
-    out = render(tmp_path, host=host)
+def test_every_link_in_agents_md_reaches_a_page_and_heading(
+    shared_render: SharedRender, host: str
+) -> None:
+    out = shared_render(host=host)
     links = _LINK.findall((out / "AGENTS.md").read_text(encoding="utf-8"))
     assert ("CONTRIBUTING.md", "review-findings") in links
     for target, anchor in links:
@@ -181,8 +186,10 @@ _NEXT_STEPS = (
 
 
 @pytest.mark.parametrize("answers", _renders(), ids=lambda a: "-".join(a.values()))
-def test_agents_md_names_the_guides_next_steps(tmp_path: Path, answers: dict[str, str]) -> None:
-    lines = (render(tmp_path, **answers) / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+def test_agents_md_names_the_guides_next_steps(
+    shared_render: SharedRender, answers: dict[str, str]
+) -> None:
+    lines = (shared_render(**answers) / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     for start, phrase in _NEXT_STEPS:
         found = [ln for ln in lines if ln.startswith(start)]
         assert len(found) == 1, f"AGENTS.md has no one line starting {start}"
@@ -196,9 +203,11 @@ def test_agents_md_names_the_guides_next_steps(tmp_path: Path, answers: dict[str
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_the_plinth_lookup_reads_the_release_then_searches(tmp_path: Path, host: str) -> None:
+def test_the_plinth_lookup_reads_the_release_then_searches(
+    shared_render: SharedRender, host: str
+) -> None:
     """The whole CHANGELOG is about 96k tokens; web-fetch tools truncate it."""
-    text = _flat(render(tmp_path, host=host) / "AGENTS.md")
+    text = _flat(shared_render(host=host) / "AGENTS.md")
     first = (
         "https://github.com/coolbress/plinth/releases/latest"
         if host == "gitlab"
@@ -211,8 +220,10 @@ def test_the_plinth_lookup_reads_the_release_then_searches(tmp_path: Path, host:
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_agents_md_points_at_the_issue_form_and_the_deny_page(tmp_path: Path, host: str) -> None:
-    text = _flat(render(tmp_path, host=host) / "AGENTS.md")
+def test_agents_md_points_at_the_issue_form_and_the_deny_page(
+    shared_render: SharedRender, host: str
+) -> None:
+    text = _flat(shared_render(host=host) / "AGENTS.md")
     form = (
         "template and use its headings with `glab issue create`"
         if host == "gitlab"
@@ -236,9 +247,11 @@ def test_settings_json_is_the_one_352_started_from() -> None:
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_permissions_md_names_only_rules_settings_json_has(tmp_path: Path, host: str) -> None:
+def test_permissions_md_names_only_rules_settings_json_has(
+    shared_render: SharedRender, host: str
+) -> None:
     """The mechanics moved to `permissions.md`; the rules stay in `settings.json`."""
-    out = render(tmp_path, host=host)
+    out = shared_render(host=host)
     deny = (out / ".claude" / "settings.json").read_text(encoding="utf-8")
     for rule in ("git push --force:*", "git * push *+*", "rm -rf:*", "tee:*", "sed -i:*", "./.env"):
         assert rule in deny, f"settings.json no longer denies {rule}"
@@ -258,8 +271,10 @@ _CONTRIBUTING = (
 
 
 @pytest.mark.parametrize("host", HOSTS)
-def test_contributing_carries_the_lines_agents_md_points_at(tmp_path: Path, host: str) -> None:
-    out = render(tmp_path, host=host)
+def test_contributing_carries_the_lines_agents_md_points_at(
+    shared_render: SharedRender, host: str
+) -> None:
+    out = shared_render(host=host)
     text = _flat(out / "CONTRIBUTING.md")
     missing = [p for p in _CONTRIBUTING if p not in text]
     assert missing == [], f"CONTRIBUTING.md lacks: {missing}"
