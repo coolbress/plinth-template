@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from template_render import TEMPLATE_ROOT, image_watch
 from template_render.image_watch import (
     JobRun,
     UnsupportedStepError,
@@ -21,6 +24,7 @@ from template_render.image_watch import (
     findings_due,
     image_steps,
     issue_body,
+    outcome,
     run_steps,
     set_grace,
 )
@@ -308,3 +312,131 @@ def test_what_a_step_inherits_stops_the_runner(tmp_path: Path, extra: dict[str, 
     (tmp_path / ".github" / "workflows" / "ci.yml").write_text(yaml.safe_dump(ci), "utf-8")
     with pytest.raises(UnsupportedStepError, match="inherits"):
         image_steps(tmp_path)
+
+
+# ── the watch issue ends itself on a passing run (#354) ───────────────────
+
+
+def test_the_outcome_names_the_passing_run_the_ref_and_the_day() -> None:
+    text = outcome(
+        ref="v1.53.0",
+        run_url="https://github.com/o/r/actions/runs/7",
+        watch_grace=7,
+        today=datetime.date(2026, 11, 30),
+    )
+    assert text.startswith("## Outcome\n\nCompleted on 2026-11-30.")
+    assert "https://github.com/o/r/actions/runs/7" in text
+    assert "`v1.53.0`" in text
+
+
+def test_the_issue_says_the_workflow_closes_it() -> None:
+    body = issue_body({"backend": _failed([])}, ref="v1", run_url="u", watch_grace=7, today=TODAY)
+    assert "Close this issue" not in body
+    assert "The workflow closes this issue" in body
+    assert "writes a `## Outcome`" in body
+
+
+@pytest.mark.parametrize("passes", [True, False])
+def test_a_run_hands_the_alarm_job_an_outcome_or_a_body_never_both(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, passes: bool
+) -> None:
+    run = JobRun(None, [], [], [], "", 14) if passes else _failed([])
+    monkeypatch.setattr(image_watch, "watch", lambda *a, **k: run)
+    out = tmp_path / "out"
+    code = image_watch.main(
+        [
+            *("--ref", "v1.53.0", "--archetype", "backend", "--grace", "7"),
+            *("--run-url", "https://example.test/run/7", "--github-output", str(out)),
+        ]
+    )
+    written = out.read_text(encoding="utf-8")
+    assert code == (0 if passes else 1)
+    assert ("## Outcome\n\nCompleted on " in written) is passes
+    assert ("The weekly base-image watch failed" in written) is not passes
+    assert "https://example.test/run/7" in written
+
+
+def _watch_workflow() -> dict[str, Any]:
+    import yaml
+
+    text = (TEMPLATE_ROOT / ".github" / "workflows" / "image-watch.yml").read_text("utf-8")
+    jobs: dict[str, Any] = yaml.safe_load(text)["jobs"]
+    return jobs
+
+
+#: A `gh` that answers from files and writes down every call that changes an
+#: issue: `issue list` prints the open issue's number, `issue view` its body.
+FAKE_GH = """#!/bin/sh
+case "$1 $2" in
+  "issue list") [ ! -f "$FAKE/open" ] || cat "$FAKE/open" ;;
+  "issue view") cat "$FAKE/body" ;;
+  "issue edit"|"issue comment"|"issue create")
+    echo "$2 $3" >> "$FAKE/calls"
+    while [ $# -gt 0 ]; do
+      [ "$1" = --body-file ] && cp "$2" "$FAKE/written"
+      shift
+    done ;;
+  "issue close") echo "close $*" >> "$FAKE/calls" ;;
+esac
+"""
+
+
+def _alarm(tmp_path: Path, *, result: str, open_issue: str | None, outcome_text: str) -> Path:
+    """Runs the alarm job's step as written, with `FAKE_GH` for `gh`."""
+    (step,) = _watch_workflow()["alarm"]["steps"]
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    (fake / "gh").write_text(FAKE_GH, encoding="utf-8")
+    (fake / "gh").chmod(0o755)
+    (fake / "body").write_text("The weekly base-image watch failed: u\n", encoding="utf-8")
+    if open_issue:
+        (fake / "open").write_text(open_issue + "\n", encoding="utf-8")
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "FAKE": str(fake),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_REPOSITORY": "o/r",
+        "RESULT": result,
+        "BODY": "",
+        "OUTCOME": outcome_text,
+        "REF": "v1.53.0",
+        "RUN_URL": "https://example.test/run/7",
+        "TITLE": step["env"]["TITLE"],
+    }
+    assert set(step["env"]) == set(env) - {"PATH", "FAKE", "RUNNER_TEMP", "GITHUB_REPOSITORY"} | {
+        "GH_TOKEN"
+    }
+    done = subprocess.run(  # noqa: S603
+        ["bash", "-e", "-c", step["run"]],  # noqa: S607
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return fake
+
+
+def test_a_passing_run_writes_the_outcome_into_the_open_issue_and_closes_it(
+    tmp_path: Path,
+) -> None:
+    fake = _alarm(tmp_path, result="success", open_issue="280", outcome_text="## Outcome\n\nDone.")
+    calls = (fake / "calls").read_text(encoding="utf-8").splitlines()
+    assert calls[0] == "edit 280"
+    assert calls[1].startswith("close issue close 280 ")
+    assert calls[1].endswith("--reason completed")
+    assert len(calls) == 2
+    written = (fake / "written").read_text(encoding="utf-8")
+    assert written == "The weekly base-image watch failed: u\n\n## Outcome\n\nDone.\n"
+
+
+def test_a_passing_run_with_no_watch_issue_open_changes_nothing(tmp_path: Path) -> None:
+    fake = _alarm(tmp_path, result="success", open_issue=None, outcome_text="## Outcome\n\nDone.")
+    assert not (fake / "calls").exists()
+
+
+def test_only_the_alarm_job_can_write_to_an_issue() -> None:
+    jobs = _watch_workflow()
+    assert jobs["scan"]["permissions"] == {"contents": "read"}
+    assert jobs["alarm"]["permissions"] == {"issues": "write"}
+    assert set(jobs) == {"scan", "alarm"}

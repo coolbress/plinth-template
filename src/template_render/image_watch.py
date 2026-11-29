@@ -279,10 +279,23 @@ def issue_body(
         )
     out += [
         "",
-        "Close this issue once a run of the watch passes. While it is open, a later failure"
-        " comments here instead of opening another.",
+        "The workflow closes this issue: the first run of the watch that passes writes a"
+        " `## Outcome` here and closes it. While it is open, a later failure comments here"
+        " instead of opening another.",
     ]
     return "\n".join(out) + "\n"
+
+
+def outcome(*, ref: str, run_url: str, watch_grace: int, today: datetime.date) -> str:
+    """The ending the workflow appends to an open watch issue's body when a
+    run passes, before it closes the issue as completed (#354)."""
+    return (
+        "## Outcome\n\n"
+        f"Completed on {today.isoformat()}. A run of the base-image watch passed: {run_url}\n\n"
+        f"It rendered plinth-template `{ref}` and ran each instance's own `image` job with a"
+        f" grace of {watch_grace} days; every job passed. The workflow wrote this and closed"
+        " the issue.\n"
+    )
 
 
 def watch(archetype: str, *, ref: str, grace: int, token: str, work: Path) -> JobRun:
@@ -310,7 +323,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--archetype", action="append", required=True)
     p.add_argument("--grace", type=int, required=True, help="days, shorter than the rendered one")
     p.add_argument("--run-url", default="")
-    p.add_argument("--github-output", type=Path, help="where `failed` and `body` are written")
+    p.add_argument(
+        "--github-output", type=Path, help="where `failed`, `body` and `outcome` are written"
+    )
     args = p.parse_args(argv)
     token = os.environ.get("GITHUB_TOKEN", "")
     today = datetime.datetime.now(datetime.UTC).date()
@@ -337,6 +352,10 @@ def main(argv: list[str] | None = None) -> int:
         with args.github_output.open("a", encoding="utf-8") as f:
             f.write(f"failed={'true' if failed else 'false'}\n")
             f.write(f"body<<{mark}\n{body if failed else ''}{mark}\n")
+            ending = outcome(
+                ref=args.ref, run_url=args.run_url, watch_grace=args.grace, today=today
+            )
+            f.write(f"outcome<<{mark}\n{'' if failed else ending}{mark}\n")
     for archetype, run in runs.items():
         print(f"{archetype}: {'pass' if run.ok else 'fail'}")
     return 1 if failed else 0
