@@ -42,7 +42,8 @@ means `copier update` on an instance needs hands.
   Render's Environment. A page each in `docs/how-to/` connects Discord's,
   Slack's or Telegram's client (discord.py, Bolt for Python,
   python-telegram-bot): how the bot connects with no public address, the
-  token, a `main()` to paste in, and the platform's rules linked. GitHub
+  token, a `main()` to paste in, and the platform's rules linked; Discord's
+  page also paraphrases some points of its Developer Policy. GitHub
   only: on GitLab the answer yes is refused, and so is yes for a project
   named `bot`. **What an existing project gets** through
   `/plinth:template-update`: `render_worker: false` in `.copier-answers.yml`
