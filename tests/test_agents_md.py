@@ -287,3 +287,45 @@ def test_contributing_carries_the_lines_agents_md_points_at(
     agents = _flat(out / "AGENTS.md")
     assert "Pure functions" not in agents, "AGENTS.md still asks for property tests on all"
     assert "Hypothesis" not in agents
+
+
+def _where_you_are(out: Path) -> list[str]:
+    text = (out / "AGENTS.md").read_text(encoding="utf-8")
+    section = text.split("## Where you are\n", 1)[1].split("\n## ", 1)[0]
+    return [ln for ln in section.splitlines() if ln.startswith("- ")]
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_coming_back_names_the_guide_the_person_types(
+    shared_render: SharedRender, host: str
+) -> None:
+    """The guide, the arsenal and plinth's run-a-project step 8 send a person
+    who comes back to `/plinth:guide`; on GitLab the guide reads nothing, so
+    the bullet keeps its list of what to read (#372)."""
+    (back,) = [
+        b for b in _where_you_are(shared_render(host=host)) if b.startswith("- Coming back:")
+    ]
+    if host == "github":
+        assert back.startswith("- Coming back: tell the person to type `/plinth:guide`; then read ")
+        assert "; then read issues and their unticked acceptance criteria" in back
+    else:
+        assert back.startswith("- Coming back: issues and their unticked acceptance criteria")
+        assert "/plinth:guide" not in back
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_a_look_back_names_the_floor_check_and_the_form(
+    shared_render: SharedRender, host: str
+) -> None:
+    """The guide routes a look back to `/plinth:floor-check` and one issue from
+    the `Look back` form, which only a GitHub render ships (#372)."""
+    out = shared_render(host=host)
+    looks = [b for b in _where_you_are(out) if b.startswith("- A look back")]
+    if host == "github":
+        (look,) = looks
+        assert "type `/plinth:floor-check`" in look
+        assert "one issue from the `Look back` form" in look
+        form = out / ".github" / "ISSUE_TEMPLATE" / "look-back.yml"
+        assert 'title: "Look back YYYY-MM-DD"' in form.read_text(encoding="utf-8")
+    else:
+        assert looks == []

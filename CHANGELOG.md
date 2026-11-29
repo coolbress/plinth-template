@@ -9,7 +9,9 @@ means `copier update` on an instance needs hands.
 ### Files and questions
 
 - `.env.example`
+- `AGENTS.md`
 - `README.md`
+- `docs/agents/issue-tracker.md`
 - `docs/how-to/run-a-discord-bot.md`
 - `docs/how-to/run-a-slack-bot.md`
 - `docs/how-to/run-a-telegram-bot.md`
@@ -51,6 +53,21 @@ means `copier update` on an instance needs hands.
   changes. No job, check or action changes.
 
 ### Changed
+
+- **`AGENTS.md` names `/plinth:guide` for coming back, and says what to do
+  when a look back is due** (#372). On GitHub the "Coming back" bullet starts
+  with telling the person to type `/plinth:guide`, as plinth's guide, its
+  arsenal and its `run-a-project.md` do, and a new bullet, "A look back",
+  names `/plinth:floor-check` and the `Look back` issue form. On GitLab the
+  "Coming back" bullet keeps its list and there is no look-back bullet: the
+  guide reads GitHub only, and only GitHub has the form. To keep
+  `AGENTS.md` within its 8,192-byte cap, the bullet's two rules for the
+  writer, that automatic memory stays on the machine and that an item still
+  owed goes into a follow-up issue, move to `docs/agents/issue-tracker.md`'s
+  "What a record has to carry", which the bullet links; the second was there
+  already. A project that edited the "Coming back" line meets a conflict on
+  it on `copier update`. `AGENTS.md` changes, so plinth's pin raise owes an
+  eval suite run.
 
 - **The base-image watch ends its own issue: a run that passes writes a
   `## Outcome` into the open watch issue's body and closes it as completed**
