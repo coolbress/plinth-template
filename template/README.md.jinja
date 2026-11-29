@@ -569,9 +569,11 @@ runs (`python -m {{ package_name }}.bot`). It keeps three parts apart: the
 platform's client, which connects and receives messages; the handler,
 `answer(message)`, which returns the reply or none; and `run(client)`, which
 hands each message to the handler and sends the reply. No platform's client
-is chosen here: connect Discord's, Slack's or Telegram's, as its page in
-[`docs/how-to/`](docs/how-to/) shows, and call `run(client)`. Until then the
-worker logs that none is connected and stops.
+is chosen here: connect one as its page shows,
+[Discord](docs/how-to/run-a-discord-bot.md),
+[Slack](docs/how-to/run-a-slack-bot.md) or
+[Telegram](docs/how-to/run-a-telegram-bot.md). Until then the worker logs
+that none is connected and stops.
 
 **What it costs.** About US $7 a month (Render's `0.5c-512mb` instance, its
 price on 2026-11-29 at <https://render.com/pricing>), besides the Claude

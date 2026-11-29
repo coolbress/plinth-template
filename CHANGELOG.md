@@ -10,6 +10,9 @@ means `copier update` on an instance needs hands.
 
 - `.env.example`
 - `README.md`
+- `docs/how-to/run-a-discord-bot.md`
+- `docs/how-to/run-a-slack-bot.md`
+- `docs/how-to/run-a-telegram-bot.md`
 - `render.yaml`
 - `src/<package>/bot.py`
 - `tests/test_bot.py`
@@ -36,7 +39,10 @@ means `copier update` on an instance needs hands.
   a privacy notice the owner fills in, with each platform's rules linked and
   a "not legal advice" line. With `calls_claude` on as well, `render.yaml`
   names `ANTHROPIC_API_KEY` too and the README's "Where the key goes" says
-  Render's Environment. A how-to per platform comes in the next part. GitHub
+  Render's Environment. A page each in `docs/how-to/` connects Discord's,
+  Slack's or Telegram's client (discord.py, Bolt for Python,
+  python-telegram-bot): how the bot connects with no public address, the
+  token, a `main()` to paste in, and the platform's rules linked. GitHub
   only: on GitLab the answer yes is refused, and so is yes for a project
   named `bot`. **What an existing project gets** through
   `/plinth:template-update`: `render_worker: false` in `.copier-answers.yml`
