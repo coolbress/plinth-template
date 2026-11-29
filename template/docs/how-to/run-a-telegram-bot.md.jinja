@@ -19,7 +19,9 @@ the worker is stopped for longer are lost.
 
 In a group, a bot runs in privacy mode by default and sees only the messages
 meant for it, such as its commands
-([features](https://core.telegram.org/bots/features#privacy-mode)).
+([features](https://core.telegram.org/bots/features#privacy-mode)). The
+sketch below skips commands (`~filters.COMMAND`): to answer one, add a
+`CommandHandler` for it.
 
 ## The token
 

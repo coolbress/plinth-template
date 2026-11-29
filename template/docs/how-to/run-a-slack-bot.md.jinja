@@ -17,7 +17,7 @@ To read a public channel's messages, subscribe the bot to the
 `message.channels` event, which needs the `channels:history` scope
 ([message.channels](https://docs.slack.dev/reference/events/message.channels));
 an app that needs only the messages that mention it can take `app_mention`
-instead. Replying needs `chat:write`
+instead, and listens with `@app.event("app_mention")` in the sketch below. Replying needs `chat:write`
 ([chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage)).
 
 ## The tokens
