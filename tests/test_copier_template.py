@@ -9853,12 +9853,20 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tpl
 
 
+#: What #372 changes for every project since the last two releases: the
+#: "Coming back" and "A look back" bullets in `AGENTS.md` (and `CLAUDE.md`,
+#: its link) and the memory rule moved to `issue-tracker.md`.
+AGENTS_CHANGED_SINCE: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md", "docs/agents/issue-tracker.md")
+
 #: The other questions this tree asks that `BEFORE_CALLS_CLAUDE` did not.
 ASKED_SINCE = {"cli": ["scheduled_run: false"], "backend": ["render_worker: false"]}
 #: Rendered files a change since `BEFORE_CALLS_CLAUDE` other than this question
 #: changes for every project of an archetype: a `backend`'s release how-to
 #: (#370).
-CLAUDE_CHANGED_SINCE: tuple[str, ...] = ("docs/how-to/publish-a-release.md",)
+CLAUDE_CHANGED_SINCE: tuple[str, ...] = (
+    "docs/how-to/publish-a-release.md",
+    *AGENTS_CHANGED_SINCE,
+)
 
 
 @pytest.mark.parametrize(
@@ -10151,5 +10159,6 @@ def test_an_existing_backend_updates_with_every_file_unchanged(tmp_path: Path) -
     added = sorted(line for line in lines_after - lines_before if not line.startswith("_commit:"))
     assert added == ["render_worker: false"], added
     after = _tree(proj)
-    kept = {k: v for k, v in after.items() if k != ".copier-answers.yml"}
-    assert kept == {k: v for k, v in before.items() if k != ".copier-answers.yml"}
+    left = {".copier-answers.yml", *AGENTS_CHANGED_SINCE}
+    kept = {k: v for k, v in after.items() if k not in left}
+    assert kept == {k: v for k, v in before.items() if k not in left}
