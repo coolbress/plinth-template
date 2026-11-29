@@ -6552,18 +6552,22 @@ def test_a_returning_session_finds_what_is_still_owed(
         "the current branch",
         "uncommitted changes",
         "`git log --oneline -10` and the last squash commit's body",
-        "automatic memory stays on this machine",
-        "a decision or a next step the next person needs goes into the issue or "
-        + ("merge request" if host == "gitlab" else "pull request")
-        + ", not only into memory",
-        "an item still owed when its issue closes goes into an open follow-up issue "
-        "that the Outcome links",
+        "Memory and what is still owed: "
+        "[issue-tracker.md](docs/agents/issue-tracker.md#what-a-record-has-to-carry)",
     ):
         assert must in line[0], f"the Coming back line lacks: {must}"
+    # The two rules for the writer moved to the page the line links (#372),
+    # to keep AGENTS.md within its byte cap.
     tracker = " ".join(
         (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8").split()
     )
     assert "goes into an open follow-up issue that the Outcome links" in tracker
+    assert "Claude Code's automatic memory stays on the machine that wrote it" in tracker
+    assert (
+        "a decision or a next step the next person needs goes into the issue or "
+        + ("merge request" if host == "gitlab" else "pull request")
+        + ", not only into memory"
+    ) in tracker
 
 
 def test_contributing_says_the_description_is_the_squash_commit(rendered: Path) -> None:
