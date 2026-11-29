@@ -2288,9 +2288,14 @@ def test_agents_names_the_guide_for_what_to_do_next(shared_render: SharedRender)
     it (#234). One line of its own names it; the arsenal line stays."""
     agents = (shared_render() / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(agents) <= 60, "AGENTS.md is past its cap"
-    guide = [ln for ln in agents if "/plinth:guide" in ln]
-    assert len(guide) == 1, "AGENTS.md does not name /plinth:guide on one line"
-    assert guide[0].startswith("- Asked what to do next"), guide[0]
+    guide = [ln for ln in agents if ln.startswith("- Asked what to do next")]
+    assert len(guide) == 1, "AGENTS.md has no one line for what to do next"
+    # Coming back names the guide too since #372; no other line does.
+    named = [ln for ln in agents if "/plinth:guide" in ln]
+    assert [ln.split(":", 1)[0] for ln in named] == [
+        "- Asked what to do next, which tool now, or where the project is",
+        "- Coming back",
+    ], named
     assert "type `/plinth:guide`" in guide[0], "the line does not say the person types it"
     # Which tool now is the guide's; the arsenal says what exists (#352).
     assert "which tool now" in guide[0], guide[0]
@@ -6552,18 +6557,22 @@ def test_a_returning_session_finds_what_is_still_owed(
         "the current branch",
         "uncommitted changes",
         "`git log --oneline -10` and the last squash commit's body",
-        "automatic memory stays on this machine",
-        "a decision or a next step the next person needs goes into the issue or "
-        + ("merge request" if host == "gitlab" else "pull request")
-        + ", not only into memory",
-        "an item still owed when its issue closes goes into an open follow-up issue "
-        "that the Outcome links",
+        "Records, not memory alone: "
+        "[issue-tracker.md](docs/agents/issue-tracker.md#what-a-record-has-to-carry)",
     ):
         assert must in line[0], f"the Coming back line lacks: {must}"
+    # The two rules for the writer moved to the page the line links (#372),
+    # to keep AGENTS.md within its byte cap.
     tracker = " ".join(
         (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8").split()
     )
     assert "goes into an open follow-up issue that the Outcome links" in tracker
+    assert "Claude Code's automatic memory stays on the machine that wrote it" in tracker
+    assert (
+        "a decision or a next step the next person needs goes into the issue or "
+        + ("merge request" if host == "gitlab" else "pull request")
+        + ", not only into memory"
+    ) in tracker
 
 
 def test_contributing_says_the_description_is_the_squash_commit(rendered: Path) -> None:
@@ -9844,12 +9853,20 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tpl
 
 
+#: What #372 changes for every project since the last two releases: the
+#: "Coming back" and "A look back" bullets in `AGENTS.md` (and `CLAUDE.md`,
+#: its link) and the memory rule moved to `issue-tracker.md`.
+AGENTS_CHANGED_SINCE: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md", "docs/agents/issue-tracker.md")
+
 #: The other questions this tree asks that `BEFORE_CALLS_CLAUDE` did not.
 ASKED_SINCE = {"cli": ["scheduled_run: false"], "backend": ["render_worker: false"]}
 #: Rendered files a change since `BEFORE_CALLS_CLAUDE` other than this question
 #: changes for every project of an archetype: a `backend`'s release how-to
 #: (#370).
-CLAUDE_CHANGED_SINCE: tuple[str, ...] = ("docs/how-to/publish-a-release.md",)
+CLAUDE_CHANGED_SINCE: tuple[str, ...] = (
+    "docs/how-to/publish-a-release.md",
+    *AGENTS_CHANGED_SINCE,
+)
 
 
 @pytest.mark.parametrize(
@@ -10142,5 +10159,6 @@ def test_an_existing_backend_updates_with_every_file_unchanged(tmp_path: Path) -
     added = sorted(line for line in lines_after - lines_before if not line.startswith("_commit:"))
     assert added == ["render_worker: false"], added
     after = _tree(proj)
-    kept = {k: v for k, v in after.items() if k != ".copier-answers.yml"}
-    assert kept == {k: v for k, v in before.items() if k != ".copier-answers.yml"}
+    left = {".copier-answers.yml", *AGENTS_CHANGED_SINCE}
+    kept = {k: v for k, v in after.items() if k not in left}
+    assert kept == {k: v for k, v in before.items() if k not in left}
