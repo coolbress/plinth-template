@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 
-from template_render import render
 from template_render.image_watch import (
     JobRun,
     UnsupportedStepError,
@@ -25,22 +24,25 @@ from template_render.image_watch import (
     run_steps,
     set_grace,
 )
+from template_render.shared import SharedRender
 
 TODAY = datetime.datetime.now(datetime.UTC).date()
 
 
 @pytest.fixture(scope="module")
-def backend_steps(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
-    out = render(tmp_path_factory.mktemp("watch-backend"), archetype="backend", owner="someone")
+def backend_steps(shared_render: SharedRender) -> list[dict[str, Any]]:
+    out = shared_render(archetype="backend", owner="someone")
     return image_steps(out)
 
 
 @pytest.mark.parametrize("archetype", ["backend", "web"])
-def test_the_rendered_image_job_is_one_the_watch_can_run(tmp_path: Path, archetype: str) -> None:
+def test_the_rendered_image_job_is_one_the_watch_can_run(
+    shared_render: SharedRender, archetype: str
+) -> None:
     """A step the runner does not know (an `if:`, another action, a new
     expression) fails here, in this repository's CI, not first in the weekly
     run."""
-    steps = image_steps(render(tmp_path, archetype=archetype, owner="someone"))
+    steps = image_steps(shared_render(archetype=archetype, owner="someone"))
     check_supported(steps)
     _, rendered = set_grace(steps, 7)
     assert rendered == 14

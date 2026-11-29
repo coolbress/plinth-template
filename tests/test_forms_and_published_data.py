@@ -16,17 +16,17 @@ from typing import Any
 import pytest
 import yaml  # type: ignore[import-untyped]
 
-from template_render import render
+from template_render.shared import SharedRender
 
 
-@pytest.fixture(scope="module")
-def github(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("gh") / "p")
+@pytest.fixture
+def github(shared_render: SharedRender) -> Path:
+    return shared_render()
 
 
-@pytest.fixture(scope="module")
-def gitlab(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("gl") / "p", host="gitlab")
+@pytest.fixture
+def gitlab(shared_render: SharedRender) -> Path:
+    return shared_render(host="gitlab")
 
 
 def _form(out: Path, name: str) -> dict[str, Any]:

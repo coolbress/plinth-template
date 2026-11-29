@@ -6,6 +6,11 @@ successful render: the answers file template was missing, so `copier update`
 could never run, and `_preserve_symlinks` was off, so `CLAUDE.md` became a
 copy. `template_render.render()` is the harness that renders.
 
+A test that reads a render takes `shared_render`, the session's one render of
+those answers; a test that writes into one or runs a tool in it takes
+`render_copy`; a test of creation or update itself calls `render()`
+(`conftest.py`, #350).
+
 This file never reaches an instance: `_subdirectory: template` makes
 `template/` the only thing rendered.
 """
@@ -34,6 +39,7 @@ import pytest
 import yaml  # type: ignore[import-untyped]
 
 from template_render import TEMPLATE_ROOT, render
+from template_render.shared import RenderCopy, SharedRender
 
 CONFIG = TEMPLATE_ROOT / "copier.yml"
 SUBDIR = TEMPLATE_ROOT / "template"
@@ -92,12 +98,12 @@ def test_security_md_names_the_form_on_a_public_repository(rendered: Path) -> No
     assert "Do not open a public issue" in text
 
 
-def test_security_md_names_an_issue_on_a_private_repository(tmp_path: Path) -> None:
+def test_security_md_names_an_issue_on_a_private_repository(shared_render: SharedRender) -> None:
     """GitHub answers 404 to private vulnerability reporting on a private
     repository, so the form never appears there: the route is an issue, which
     only people with access can read, and the file never names the form as
     the way in."""
-    out = render(tmp_path / "private", visibility="private", owner="someone")
+    out = shared_render(visibility="private", owner="someone")
     section = (out / "SECURITY.md").read_text(encoding="utf-8").split("## Response", 1)[0]
     assert "Open an issue in this repository. It is private" in section
     assert "Use the repository's private reporting form" not in section
@@ -111,8 +117,8 @@ def test_security_md_names_an_issue_on_a_private_repository(tmp_path: Path) -> N
     assert re.search(r"^visibility: private$", answers, re.M), "an update would lose the answer"
 
 
-def test_visibility_is_ignored_on_gitlab(tmp_path: Path) -> None:
-    out = render(tmp_path / "gl", host="gitlab", visibility="private")
+def test_visibility_is_ignored_on_gitlab(shared_render: SharedRender) -> None:
+    out = shared_render(host="gitlab", visibility="private")
     text = (out / "SECURITY.md").read_text(encoding="utf-8")
     assert "Turn on confidentiality" in text
     assert "Open an issue in this repository" not in text
@@ -167,9 +173,9 @@ ENTRY_POINT_TESTS = {
 
 @pytest.mark.parametrize("archetype", sorted(ENTRY_POINT_TESTS))
 def test_each_archetype_renders_the_test_of_what_a_person_runs(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
-    out = render(tmp_path / archetype, archetype=archetype)
+    out = shared_render(archetype=archetype)
     candidates = {f for files in ENTRY_POINT_TESTS.values() for f in files}
     present = {f for f in candidates if (out / f).is_file()}
     assert present == ENTRY_POINT_TESTS[archetype], present
@@ -190,8 +196,8 @@ def test_the_stored_output_is_the_entry_point_s_log_line(rendered: Path) -> None
 
 
 @pytest.mark.parametrize("archetype", ["backend", "data-ml", "web"])
-def test_service_archetypes_include_them(tmp_path: Path, archetype: str) -> None:
-    out = render(tmp_path / f"svc-{archetype}", archetype=archetype)
+def test_service_archetypes_include_them(shared_render: SharedRender, archetype: str) -> None:
+    out = shared_render(archetype=archetype)
     for name in (".env.example", "Dockerfile", ".dockerignore", "src/probe/__main__.py"):
         assert (out / name).is_file(), f"{name} missing for the {archetype} archetype"
 
@@ -360,11 +366,11 @@ def test_service_archetype_ci_carries_the_image_check(backend: Path, rendered: P
     assert "docker" not in cli
 
 
-def test_web_archetype_image_check_serves_and_is_asked(tmp_path: Path) -> None:
+def test_web_archetype_image_check_serves_and_is_asked(shared_render: SharedRender) -> None:
     """A server never exits, so `docker run --rm` would hang until the job's
     timeout. The web job starts it detached with production-shaped settings,
     asks /healthz, and reads the same first log line (plinth #604)."""
-    out = render(tmp_path / "web", archetype="web")
+    out = shared_render(archetype="web")
     job = _job(_ci(out), "image")
     assert "docker run -d --name image-under-test" in job
     assert "curl -fsS http://localhost:8000/healthz" in job
@@ -441,13 +447,13 @@ def _read_scan(
 
 @pytest.mark.parametrize("archetype", ["backend", "data-ml", "web"])
 def test_image_check_scans_the_built_image_with_a_pinned_scanner(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """After the image is shown to start, grype reads it from the docker
     daemon. The binary is the release's, checked against a SHA256 written
     here; its database is fetched at run time. A scan that does not finish is
     reported, not failed: the step goes on, and the verdict step reads it."""
-    out = render(tmp_path, archetype=archetype)
+    out = shared_render(archetype=archetype)
     steps = _image_ci_steps(out)
     names = list(steps)
     install = steps["Install grype (official release, SHA256 verified)"]
@@ -467,10 +473,11 @@ def test_image_check_scans_the_built_image_with_a_pinned_scanner(
     assert [n for n in names if n in order] == order
 
 
-def test_image_scan_passes_with_no_fixable_high_or_critical(backend: Path) -> None:
+def test_image_scan_passes_with_no_fixable_high_or_critical(render_copy: RenderCopy) -> None:
     """What a fresh python:3.12-slim showed on 2026-11-03: dozens of high
     findings Debian has not fixed or will not fix, and lower ones with a fix.
     Neither fails; the unfixed high ones are listed, not hidden."""
+    backend = render_copy(archetype="backend", owner="someone")
     matches = [
         _finding("High", "libsystemd0", state="wont-fix"),
         _finding("High", "libgnutls30", state="not-fixed"),
@@ -489,11 +496,12 @@ def test_image_scan_passes_with_no_fixable_high_or_critical(backend: Path) -> No
 
 @pytest.mark.parametrize("days_ago", [0, 3, GRACE_DAYS, None])
 def test_image_scan_reports_a_recent_fix_without_failing(
-    backend: Path, days_ago: int | None
+    render_copy: RenderCopy, days_ago: int | None
 ) -> None:
     """A fix published in the last 14 days, or one grype gives no date for,
     is a warning that names the package, its fix and what to do: the base
     image is rebuilt, and Dependabot raises its digest, after the fix exists."""
+    backend = render_copy(archetype="backend", owner="someone")
     matches = [_finding("Critical", "libssl3t64", days_ago=days_ago, cve="CVE-2026-63073")]
     done, summary = _read_scan(backend, matches)
     assert done.returncode == 0, done.stdout + done.stderr
@@ -506,9 +514,12 @@ def test_image_scan_reports_a_recent_fix_without_failing(
 
 
 @pytest.mark.parametrize("severity", ["High", "Critical"])
-def test_image_scan_fails_on_a_fix_older_than_the_grace(backend: Path, severity: str) -> None:
+def test_image_scan_fails_on_a_fix_older_than_the_grace(
+    render_copy: RenderCopy, severity: str
+) -> None:
     """A fix public for more than 14 days that the image still lacks fails
     the check, and the line says what raises it, for each kind of package."""
+    backend = render_copy(archetype="backend", owner="someone")
     matches = [
         _finding(severity, "perl-base", days_ago=GRACE_DAYS + 1),
         _finding(severity, "django", kind="python", days_ago=60, cve="GHSA-xxxx-yyyy-zzzz"),
@@ -524,9 +535,10 @@ def test_image_scan_fails_on_a_fix_older_than_the_grace(backend: Path, severity:
     assert done.stdout.count("::error::") == 1
 
 
-def test_image_scan_that_did_not_finish_is_not_yet_confirmed(backend: Path) -> None:
+def test_image_scan_that_did_not_finish_is_not_yet_confirmed(render_copy: RenderCopy) -> None:
     """The database comes over the network at run time; a failed fetch is not
     a finding, and does not turn the required check red."""
+    backend = render_copy(archetype="backend", owner="someone")
     for outcome, matches in (("failure", None), ("success", None)):
         done, summary = _read_scan(backend, matches, outcome)
         assert done.returncode == 0, done.stdout + done.stderr
@@ -534,8 +546,10 @@ def test_image_scan_that_did_not_finish_is_not_yet_confirmed(backend: Path) -> N
         assert done.stdout.count("::warning::") == 1
 
 
-def test_django_files_render_for_web_only(tmp_path: Path, rendered: Path, backend: Path) -> None:
-    out = render(tmp_path / "web", archetype="web")
+def test_django_files_render_for_web_only(
+    shared_render: SharedRender, rendered: Path, backend: Path
+) -> None:
+    out = shared_render(archetype="web")
     django = (
         "src/probe/settings.py",
         "src/probe/urls.py",
@@ -557,21 +571,23 @@ def test_django_files_render_for_web_only(tmp_path: Path, rendered: Path, backen
     assert "django" not in (backend / "pyproject.toml").read_text(encoding="utf-8")
 
 
-def test_web_ci_passes_web_true_and_no_other_archetype_does(tmp_path: Path, rendered: Path) -> None:
+def test_web_ci_passes_web_true_and_no_other_archetype_does(
+    shared_render: SharedRender, rendered: Path
+) -> None:
     """The web archetype's ruleset requires `ci / migrations` and
     `ci / deploy-check`, which run only with `web: true`; another archetype
     passing it would run them on a project with no Django (plinth #614)."""
-    web = yaml.safe_load(_ci(render(tmp_path / "web", archetype="web")))
+    web = yaml.safe_load(_ci(shared_render(archetype="web")))
     assert web["jobs"]["ci"]["with"]["web"] is True
     assert "web" not in yaml.safe_load(_ci(rendered))["jobs"]["ci"]["with"]
 
 
-def test_web_deploy_check_passes_and_its_silences_are_why(tmp_path: Path) -> None:
+def test_web_deploy_check_passes_and_its_silences_are_why(render_copy: RenderCopy) -> None:
     """`ci / deploy-check`'s command on a fresh render, with its settings:
     debug unset, placeholder hosts and database, a key made for the run. It
     passes because HSTS preload and subdomains are silenced, and without the
     silences it fails on exactly those two (plinth #614, Decisions)."""
-    out = render(tmp_path / "deploy", archetype="web")
+    out = render_copy(archetype="web")
     subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=out, check=True)  # noqa: S607
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "DATABASE_URL"))}
     env |= {
@@ -605,11 +621,13 @@ def test_web_deploy_check_passes_and_its_silences_are_why(tmp_path: Path) -> Non
     assert found == {"security.W005", "security.W021"}, done.stdout + done.stderr
 
 
-def test_web_render_yaml_deploys_after_checks_on_paid_plans(tmp_path: Path, rendered: Path) -> None:
+def test_web_render_yaml_deploys_after_checks_on_paid_plans(
+    shared_render: SharedRender, rendered: Path
+) -> None:
     """One web service and one Postgres, never `free`; migrations before each
     deploy; a deploy only after the checks pass; no value that is a secret
     (coolbress/plinth #613)."""
-    out = render(tmp_path / "blueprint", archetype="web")
+    out = shared_render(archetype="web")
     assert not (rendered / "render.yaml").exists()
     spec = yaml.safe_load((out / "render.yaml").read_text(encoding="utf-8"))
     (web,) = spec["services"]
@@ -629,21 +647,21 @@ def test_web_render_yaml_deploys_after_checks_on_paid_plans(tmp_path: Path, rend
     assert [k for k, e in env.items() if "value" in e] == ["DJANGO_SETTINGS_MODULE"]
 
 
-def test_web_render_yaml_names_stay_strings(tmp_path: Path) -> None:
+def test_web_render_yaml_names_stay_strings(shared_render: SharedRender) -> None:
     """A repository named `true` or `null` is a YAML boolean or null unquoted;
     Render's Blueprint wants a string."""
     for name in ("true", "null"):
-        out = render(tmp_path / name, project_name=name, archetype="web")
+        out = shared_render(project_name=name, archetype="web")
         spec = yaml.safe_load((out / "render.yaml").read_text(encoding="utf-8"))
         assert spec["services"][0]["name"] == name
         assert spec["databases"][0]["name"] == f"{name}-db"
 
 
-def test_web_pre_deploy_migrates_without_manage_py(tmp_path: Path) -> None:
+def test_web_pre_deploy_migrates_without_manage_py(tmp_path: Path, render_copy: RenderCopy) -> None:
     """The image's run stage has `src/` and the environment but no
     `manage.py`; Render runs the pre-deploy command there. The database
     answers at once here; the wait is the instance's own tests (#105)."""
-    out = render(tmp_path / "predeploy", archetype="web")
+    out = render_copy(archetype="web")
     subprocess.run(["uv", "sync", "--locked", "--no-dev", "--quiet"], cwd=out, check=True)  # noqa: S607
     elsewhere = tmp_path / "run-stage"
     elsewhere.mkdir()
@@ -663,11 +681,9 @@ def test_web_pre_deploy_migrates_without_manage_py(tmp_path: Path) -> None:
 
 
 def test_web_settings_deny_the_render_cli_and_its_credentials(
-    tmp_path: Path, rendered: Path
+    shared_render: SharedRender, rendered: Path
 ) -> None:
-    web = json.loads(
-        (render(tmp_path / "walls", archetype="web") / ".claude/settings.json").read_text()
-    )
+    web = json.loads((shared_render(archetype="web") / ".claude/settings.json").read_text())
     assert {"Bash(render:*)", "Read(~/.render/**)"} <= set(web["permissions"]["deny"])
     assert "~/.render" in web["sandbox"]["filesystem"]["denyRead"]
     other = (rendered / ".claude/settings.json").read_text(encoding="utf-8")
@@ -750,11 +766,11 @@ def test_the_hosting_questions_are_asked_so_their_answers_are_recorded() -> None
         assert words in asked, words
 
 
-def test_render_is_what_a_web_project_had_before_the_question(tmp_path: Path) -> None:
+def test_render_is_what_a_web_project_had_before_the_question(shared_render: SharedRender) -> None:
     """An instance from before the question takes the default at its next
     update; the default and the explicit answer render the same tree."""
-    unasked = render(tmp_path / "unasked", archetype="web")
-    chosen = render(tmp_path / "render", archetype="web", hosting="render")
+    unasked = shared_render(archetype="web")
+    chosen = shared_render(archetype="web", hosting="render")
     assert _tree(unasked) == _tree(chosen)
     assert (chosen / "render.yaml").is_file()
     answers = _answers(chosen)
@@ -766,12 +782,14 @@ def test_render_is_what_a_web_project_had_before_the_question(tmp_path: Path) ->
     assert "Production is Render's" in (chosen / "AGENTS.md").read_text(encoding="utf-8")
 
 
-def test_render_readme_says_what_the_how_to_s_render_section_says(tmp_path: Path) -> None:
+def test_render_readme_says_what_the_how_to_s_render_section_says(
+    shared_render: SharedRender,
+) -> None:
     """The three sentences a cold read stumbled on (coolbress/plinth#679),
     word for word as coolbress/plinth's `docs/how-to/choose-where-a-web-app-runs.md`
     has them at f83eda2 (after coolbress/plinth#690), so a Render project reads
     the same as the page that recommends it (#130)."""
-    out = render(tmp_path / "render", archetype="web", hosting="render")
+    out = shared_render(archetype="web", hosting="render")
     flat = " ".join((out / "README.md").read_text(encoding="utf-8").split())
     for sentence in (
         # The restore window: 4 of 12 readers could not parse the old one.
@@ -807,9 +825,9 @@ def test_somewhere_else_needs_the_place(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("where", sorted(ELSEWHERE))
 def test_somewhere_else_names_the_place_and_says_plinth_did_not_check_it(
-    tmp_path: Path, where: str
+    shared_render: SharedRender, where: str
 ) -> None:
-    out = render(tmp_path / where, archetype="web", hosting="elsewhere", hosting_elsewhere=where)
+    out = shared_render(archetype="web", hosting="elsewhere", hosting_elsewhere=where)
     assert not (out / "render.yaml").exists()
     assert _answers(out)["hosting"] == "elsewhere"
     assert _answers(out)["hosting_elsewhere"] == where
@@ -847,12 +865,11 @@ def test_somewhere_else_names_the_place_and_says_plinth_did_not_check_it(
     + [("cli", "gitlab"), ("backend", "gitlab")],
 )
 def test_other_archetypes_neither_ask_nor_record_where_it_runs(
-    tmp_path: Path, archetype: str, host: str
+    shared_render: SharedRender, archetype: str, host: str
 ) -> None:
     """Given anyway, the answers are not asked, so not recorded, and change nothing."""
-    plain = render(tmp_path / "plain", archetype=archetype, host=host)
-    given = render(
-        tmp_path / "given",
+    plain = shared_render(archetype=archetype, host=host)
+    given = shared_render(
         archetype=archetype,
         host=host,
         hosting="elsewhere",
@@ -866,7 +883,9 @@ def test_other_archetypes_neither_ask_nor_record_where_it_runs(
     assert not (given / "render.yaml").exists()
 
 
-def test_data_strings_render_the_place_as_the_door_passes_them(tmp_path: Path) -> None:
+def test_data_strings_render_the_place_as_the_door_passes_them(
+    tmp_path: Path, shared_render: SharedRender
+) -> None:
     """`/plinth:new-project` passes answers as `--data key=value` strings."""
     by_cli = tmp_path / "cli"
     answers = ("project_name=probe", "archetype=web", "hosting=elsewhere", "hosting_elsewhere=home")
@@ -877,9 +896,7 @@ def test_data_strings_render_the_place_as_the_door_passes_them(tmp_path: Path) -
         [*argv, str(TEMPLATE_ROOT), str(by_cli)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
-    by_api = render(
-        tmp_path / "api", archetype="web", hosting="elsewhere", hosting_elsewhere="home"
-    )
+    by_api = shared_render(archetype="web", hosting="elsewhere", hosting_elsewhere="home")
     assert _tree(by_cli) == _tree(by_api)
 
 
@@ -1173,12 +1190,12 @@ def test_ci_comment_does_not_push_towards_stacking(rendered: Path) -> None:
     ],
 )
 def test_contributing_lands_a_big_change_one_after_another(
-    tmp_path: Path, host: str, unit: str, update: str
+    shared_render: SharedRender, host: str, unit: str, update: str
 ) -> None:
     """Under squash merges a stack conflicts once the lower piece changes (#282):
     the default is sequential, and the cost of stacking is named."""
     text = " ".join(
-        (render(tmp_path / host, host=host) / "CONTRIBUTING.md").read_text(encoding="utf-8").split()
+        (shared_render(host=host) / "CONTRIBUTING.md").read_text(encoding="utf-8").split()
     )
     assert (
         f"A bigger change is split into {unit} that land one after another, each "
@@ -1237,7 +1254,9 @@ ONLY_CODEX_IS_VERIFIED = (
 )
 
 
-def test_the_question_and_the_caller_say_only_codex_is_verified(tmp_path: Path) -> None:
+def test_the_question_and_the_caller_say_only_codex_is_verified(
+    shared_render: SharedRender,
+) -> None:
     """The help is read before answering yes; the caller's header is read by
     whoever opens the file from a red `third-party / review`."""
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
@@ -1245,7 +1264,7 @@ def test_the_question_and_the_caller_say_only_codex_is_verified(tmp_path: Path) 
     assert "such as Codex's" not in help_text, "reads as any reviewer working"
     readme = " ".join((TEMPLATE_ROOT / "README.md").read_text(encoding="utf-8").split())
     assert "such as Codex's" not in readme, "the README's list of questions still says it"
-    out = render(tmp_path / "on", third_party_review=True)
+    out = shared_render(third_party_review=True)
     caller = (out / THIRD_PARTY).read_text(encoding="utf-8")
     header = caller.split("\nname: third-party\n")[0]
     comment = " ".join(ln.lstrip("# ") for ln in header.splitlines() if ln.startswith("#"))
@@ -1255,10 +1274,12 @@ def test_the_question_and_the_caller_say_only_codex_is_verified(tmp_path: Path) 
         assert phrase in comment, f"third-party.yml's header does not say: {phrase}"
 
 
-def test_third_party_review_on_renders_the_caller_at_the_ci_pin(tmp_path: Path) -> None:
+def test_third_party_review_on_renders_the_caller_at_the_ci_pin(
+    shared_render: SharedRender,
+) -> None:
     """On: the caller is a live workflow, at the commit the ci job calls, with the
     job name the check name comes from, and read access only."""
-    out = render(tmp_path / "on", third_party_review=True)
+    out = shared_render(third_party_review=True)
     caller = (out / THIRD_PARTY).read_text(encoding="utf-8")
     flow = yaml.safe_load(caller)
     job = flow["jobs"]["third-party"]
@@ -1294,8 +1315,8 @@ def test_third_party_review_off_records_the_answer(rendered: Path) -> None:
     assert re.search(r"^third_party_review: false$", answers, re.M)
 
 
-def test_third_party_review_is_not_rendered_on_gitlab(tmp_path: Path) -> None:
-    out = render(tmp_path / "gl", host="gitlab", third_party_review=True)
+def test_third_party_review_is_not_rendered_on_gitlab(shared_render: SharedRender) -> None:
+    out = shared_render(host="gitlab", third_party_review=True)
     assert not (out / ".github").exists()
     answers = (out / ".copier-answers.yml").read_text(encoding="utf-8")
     assert "third_party_review" not in answers
@@ -1836,8 +1857,8 @@ def test_a_file_the_pin_does_not_have_logs_why_and_leaves_no_checker(
     assert not (tmp_path / "temp" / "plinth").exists()
 
 
-def test_the_reminder_is_not_rendered_on_gitlab(tmp_path: Path) -> None:
-    out = render(tmp_path / "gl", host="gitlab")
+def test_the_reminder_is_not_rendered_on_gitlab(shared_render: SharedRender) -> None:
+    out = shared_render(host="gitlab")
     assert not (out / REMINDER).exists()
 
 
@@ -1946,7 +1967,7 @@ _UNDO_POINTER = (
     ],
 )
 def test_every_render_carries_the_way_back_from_a_merged_change(
-    tmp_path: Path, archetype: str, hosting: str | None, host: str
+    shared_render: SharedRender, archetype: str, hosting: str | None, host: str
 ) -> None:
     """Getting back from a bad merged change was one line in plinth's own
     how-to and absent from every project (#199). Each render carries a page
@@ -1958,7 +1979,7 @@ def test_every_render_carries_the_way_back_from_a_merged_change(
         data["hosting"] = hosting
     if hosting == "elsewhere":
         data["hosting_elsewhere"] = "vps"
-    out = render(tmp_path, **data)
+    out = shared_render(**data)
     page = " ".join((out / UNDO_HOWTO).read_text(encoding="utf-8").split())
     assert page.startswith("# Undo a merged change")
     for line in (*_UNDO_LINES[host], *_UNDO_REVERT_FORM[host], *_UNDO_SHARED):
@@ -1994,11 +2015,11 @@ def test_every_render_carries_the_way_back_from_a_merged_change(
     assert _UNDO_POINTER in broken[0], "AGENTS.md does not point at the page"
 
 
-def test_the_way_back_names_the_form_that_applies(tmp_path: Path) -> None:
+def test_the_way_back_names_the_form_that_applies(shared_render: SharedRender) -> None:
     """An owner whose `.github` publishes a pull request template gets no local
     one, so the undo page names the owner's instead of a file that is not
     there (#253, review of PR #254)."""
-    out = render(tmp_path, owner_has_pr_template=True)
+    out = shared_render(owner_has_pr_template=True)
     assert not (out / ".github" / "PULL_REQUEST_TEMPLATE.md").exists()
     page = " ".join((out / UNDO_HOWTO).read_text(encoding="utf-8").split())
     assert "PULL_REQUEST_TEMPLATE.md" not in page, "the page names a form this project lacks"
@@ -2075,7 +2096,7 @@ _KEEP_STEPS = {
     ],
 )
 def test_every_render_says_how_to_keep_itself_current_in_order(
-    tmp_path: Path, archetype: str, hosting: str | None, host: str
+    shared_render: SharedRender, archetype: str, hosting: str | None, host: str
 ) -> None:
     """Three updates reach a project and nothing in it said so in one place
     or in order (#206). Each render's page has the three steps, in order, and
@@ -2087,7 +2108,7 @@ def test_every_render_says_how_to_keep_itself_current_in_order(
         data["hosting"] = hosting
     if hosting == "elsewhere":
         data["hosting_elsewhere"] = "vps"
-    out = render(tmp_path, **data)
+    out = shared_render(**data)
     page = (out / KEEP_HOWTO).read_text(encoding="utf-8")
     assert page.startswith("# Keep this project current")
     # GitHub adds one section after the steps: Dependabot's other pull
@@ -2126,7 +2147,7 @@ _LATEST_RELEASE_SECTION = "## Before saying plinth lacks something"
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_a_session_reads_plinths_latest_release_before_asking_plinth(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """A session read plinth's `python-ci.yml` at a pin 28 commits behind,
     found no time-limit input and asked plinth for one; the input had been
@@ -2134,7 +2155,7 @@ def test_a_session_reads_plinths_latest_release_before_asking_plinth(
     (coolbress/nexusbt#625, #279). `AGENTS.md` says to read the latest release
     first, beside the update line, and the how-to page says where it is, how
     to read the pinned version and what to raise."""
-    out = render(tmp_path, host=host)
+    out = shared_render(host=host)
     agents = (out / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(agents) <= 60, "AGENTS.md is past its cap"
     rule = [ln for ln in agents if _LATEST_RELEASE_RULE in ln]
@@ -2181,13 +2202,13 @@ _PAID_SERVICE_FAKE = "they use a fake, and CI needs no key for it"
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_contributing_says_how_tests_are_written(tmp_path: Path, host: str) -> None:
+def test_contributing_says_how_tests_are_written(shared_render: SharedRender, host: str) -> None:
     """No required check can ask for a property test or forbid a paid call in a
     test; both are things an agent does or does not do while writing one, so
     `AGENTS.md` said them (#336); they are guidance, so they live in
     `CONTRIBUTING.md`'s testing section, scoped by plinth #1144 (#352).
     Hypothesis is not a default dependency: the line says when it is added."""
-    out = render(tmp_path, host=host)
+    out = shared_render(host=host)
     section = (out / "CONTRIBUTING.md").read_text(encoding="utf-8").split("\n## Tests\n")[1]
     bullets = ["- " + " ".join(b.split()) for b in section.split("\n- ")[1:]]
     for start, phrase in (
@@ -2211,12 +2232,12 @@ _DEPENDENCY_SECTION = "## Other dependency pull requests"
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_keep_current_says_what_to_do_when_a_dependency_update_stays_red(
-    tmp_path: Path, host: str
+    shared_render: SharedRender, host: str
 ) -> None:
     """A real project's runtime group stayed red twice because one package in
     it changed committed files, and nothing said what to do or that
     `dependabot.yml` was the project's to change (plinth #949)."""
-    out = render(tmp_path, host=host)
+    out = shared_render(host=host)
     page = (out / KEEP_HOWTO).read_text(encoding="utf-8")
     if host == "gitlab":
         assert _DEPENDENCY_SECTION not in page
@@ -2260,12 +2281,12 @@ def test_dependabot_comment_says_what_the_cooldown_holds(rendered: Path) -> None
     assert "docs/how-to/keep-this-project-current.md" in dep
 
 
-def test_agents_names_the_guide_for_what_to_do_next(tmp_path: Path) -> None:
+def test_agents_names_the_guide_for_what_to_do_next(shared_render: SharedRender) -> None:
     """Asked in plain words what to do next, a session reached
     `/plinth:guide` in 0 of 6 runs: `AGENTS.md` named only the arsenal, and
     the guide is user-invoked, so the agent can only tell the person to type
     it (#234). One line of its own names it; the arsenal line stays."""
-    agents = (render(tmp_path) / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+    agents = (shared_render() / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(agents) <= 60, "AGENTS.md is past its cap"
     guide = [ln for ln in agents if "/plinth:guide" in ln]
     assert len(guide) == 1, "AGENTS.md does not name /plinth:guide on one line"
@@ -2300,10 +2321,12 @@ def test_gitlab_agents_says_where_the_next_work_is_not_the_guide(gitlab: Path) -
 
 
 @pytest.mark.parametrize("review", [True, False])
-def test_the_pin_step_names_third_party_yml_only_where_it_is(tmp_path: Path, review: bool) -> None:
+def test_the_pin_step_names_third_party_yml_only_where_it_is(
+    shared_render: SharedRender, review: bool
+) -> None:
     """`third-party.yml` calls plinth at the pin too, so the pin step names it,
     and only in a project that has the file."""
-    out = render(tmp_path, third_party_review=review)
+    out = shared_render(third_party_review=review)
     assert (out / ".github" / "workflows" / "third-party.yml").exists() is review
     pin_step = (out / KEEP_HOWTO).read_text(encoding="utf-8").split("\n## 3. ")[1]
     assert ("`third-party.yml`" in " ".join(pin_step.split())) is review
@@ -2332,14 +2355,14 @@ BUILD = "Build the package, and every package of a uv workspace"
     ],
 )
 def test_release_workflow_and_its_how_to_render_for_all_but_web_on_github_only(
-    tmp_path: Path, archetype: str, host: str, ships: bool
+    shared_render: SharedRender, archetype: str, host: str, ships: bool
 ) -> None:
     """What a `cli` or `library` ships is a package, and a `backend` its image
     (coolbress/plinth#706), a `data-ml` its model (coolbress/plinth#716);
     `web` deploys on green. GitLab gets no `.github/`, and so no how-to for a
     workflow it does not have. Never written, rather than written and empty;
     `docs/how-to/` itself is in every render, for the undo page (#199)."""
-    out = render(tmp_path, archetype=archetype, host=host)
+    out = shared_render(archetype=archetype, host=host)
     assert (out / RELEASE).is_file() is ships
     assert (out / RELEASE_HOWTO).is_file() is ships
     readme = (out / "README.md").read_text(encoding="utf-8")
@@ -2387,14 +2410,14 @@ def test_release_runs_only_on_a_version_tag_and_stores_no_secret(rendered: Path)
 
 @pytest.mark.parametrize("archetype", ["cli", "library"])
 def test_a_proprietary_release_attaches_its_files_and_publishes_nowhere(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """`Proprietary` carries the classifier PyPI refuses, so its release has
     no PyPI job: no publish action, no `pypi` environment, no identity
     token. The tag still builds and checks the package, and the GitHub
     Release carries the wheel, the sdist and the SBOM (#304). An MIT render
     keeps its publish job (the test above)."""
-    out = render(tmp_path, archetype=archetype, license="Proprietary")
+    out = shared_render(archetype=archetype, license="Proprietary")
     text = (out / RELEASE).read_text(encoding="utf-8")
     data = _release(out)
     assert data[True] == {"push": {"tags": ["v*", "*-v*"]}}
@@ -2419,7 +2442,9 @@ def test_a_proprietary_release_attaches_its_files_and_publishes_nowhere(
 
 
 @pytest.mark.parametrize("archetype", ["cli", "library"])
-def test_a_proprietary_readme_and_how_to_name_no_pypi_step(tmp_path: Path, archetype: str) -> None:
+def test_a_proprietary_readme_and_how_to_name_no_pypi_step(
+    shared_render: SharedRender, archetype: str
+) -> None:
     """A person following them sets up nothing on PyPI, which refuses the
     upload anyway; they say the files are on the GitHub Release and how to
     install a wheel from there (#304). An MIT render still walks through
@@ -2434,7 +2459,7 @@ def test_a_proprietary_readme_and_how_to_name_no_pypi_step(tmp_path: Path, arche
         "`pypi` environment",
         "publishes this package to PyPI",
     )
-    out = render(tmp_path / "p", archetype=archetype, license="Proprietary")
+    out = shared_render(archetype=archetype, license="Proprietary")
     readme = (out / "README.md").read_text(encoding="utf-8")
     section = readme.split("## Releasing\n", 1)[1].split("\n## ", 1)[0]
     how_to = (out / RELEASE_HOWTO).read_text(encoding="utf-8")
@@ -2454,7 +2479,7 @@ def test_a_proprietary_readme_and_how_to_name_no_pypi_step(tmp_path: Path, arche
         else "uv add ./wheels/*.whl"
     )
     assert install in how_to, how_to
-    mit = render(tmp_path / "m", archetype=archetype, license="MIT")
+    mit = shared_render(archetype=archetype, license="MIT")
     assert "publishes this package to PyPI" in (mit / "README.md").read_text(encoding="utf-8")
     assert "pending publisher" in (mit / RELEASE_HOWTO).read_text(encoding="utf-8")
 
@@ -2516,8 +2541,8 @@ def test_a_tag_that_differs_from_pyproject_fails_and_says_which_to_change(
         assert "change version in pyproject.toml" in said
 
 
-def test_a_tag_off_main_fails_before_the_build(tmp_path: Path) -> None:
-    out = render(tmp_path / "probe")
+def test_a_tag_off_main_fails_before_the_build(render_copy: RenderCopy) -> None:
+    out = render_copy()
 
     def git(*args: str) -> str:
         return subprocess.run(  # noqa: S603
@@ -2571,11 +2596,11 @@ def test_a_tag_off_main_fails_before_the_build(tmp_path: Path) -> None:
     assert "v* tag" not in member.stdout
 
 
-def test_the_how_to_names_what_the_workflow_uses(tmp_path: Path) -> None:
+def test_the_how_to_names_what_the_workflow_uses(shared_render: SharedRender) -> None:
     """The pending publisher's fields are checked by PyPI letter for letter:
     the how-to's table names the workflow file, the environment, the
     repository and the package exactly as this render has them."""
-    out = render(tmp_path, archetype="library", owner="someone", project_name="my-lib")
+    out = shared_render(archetype="library", owner="someone", project_name="my-lib")
     howto = (out / RELEASE_HOWTO).read_text(encoding="utf-8")
     data = _release(out)
     rows = dict(re.findall(r"^ *\| ([A-Za-z ]+) \| `([^`]+)` \|$", howto, re.M))
@@ -2598,8 +2623,8 @@ def test_the_how_to_names_what_the_workflow_uses(tmp_path: Path) -> None:
     assert "invalid-publisher" in howto
 
 
-def test_the_how_to_without_an_owner_says_whose_account(tmp_path: Path) -> None:
-    out = render(tmp_path, archetype="cli")
+def test_the_how_to_without_an_owner_says_whose_account(shared_render: SharedRender) -> None:
+    out = shared_render(archetype="cli")
     howto = (out / RELEASE_HOWTO).read_text(encoding="utf-8")
     assert "   | Owner | `<your GitHub account>` |" in howto
 
@@ -2679,8 +2704,9 @@ def _run_image_step(out: Path, name: str, env: dict[str, str]) -> str:
     return done.stdout
 
 
-def test_backend_release_names_the_image_in_lower_case(backend: Path) -> None:
+def test_backend_release_names_the_image_in_lower_case(render_copy: RenderCopy) -> None:
     """GHCR refuses an upper-case name; GitHub keeps the owner's case."""
+    backend = render_copy(archetype="backend", owner="someone")
     (backend / "outputs").unlink(missing_ok=True)
     env = {"GITHUB_REPOSITORY": "SomeOne/My-Service", "GITHUB_REF_NAME": "v1.2.3"}
     _run_image_step(backend, "Name the image", env)
@@ -2690,10 +2716,13 @@ def test_backend_release_names_the_image_in_lower_case(backend: Path) -> None:
     ]
 
 
-def test_backend_release_without_a_signature_says_so_and_does_not_fail(backend: Path) -> None:
+def test_backend_release_without_a_signature_says_so_and_does_not_fail(
+    render_copy: RenderCopy,
+) -> None:
     """A public repository's failed signature fails the run. A private one
     goes on; a personal account's is not asked (GitHub refuses it there), and
     the summary and a notice say why in plain words."""
+    backend = render_copy(archetype="backend", owner="someone")
     attest = _image_steps(backend)["Sign a record of how the image was built"]
     assert attest["continue-on-error"] == "${{ github.event.repository.private }}"
     private_user = "github.event.repository.private && github.event.repository.owner.type == 'User'"
@@ -2747,9 +2776,10 @@ def test_backend_release_signs_the_sbom_under_the_same_guard(backend: Path) -> N
     assert said["SBOM_ATTESTED"] == "${{ steps.attest-sbom.outcome }}"
 
 
-def test_backend_release_summary_says_whether_the_sbom_is_signed(backend: Path) -> None:
+def test_backend_release_summary_says_whether_the_sbom_is_signed(render_copy: RenderCopy) -> None:
     """Signed: the summary says so and gives the verify command with the SPDX
     predicate type read from the file. Not signed: it says why."""
+    backend = render_copy(archetype="backend", owner="someone")
     summary = backend / "summary.md"
     sbom_dir = backend / "sbom"
     sbom_dir.mkdir(exist_ok=True)
@@ -2837,8 +2867,8 @@ def test_backend_how_to_states_the_private_storage_limit(backend: Path) -> None:
 # ── a data-ml project's model (coolbress/plinth#716) ──────────────────────
 
 
-def test_data_ml_card_asks_about_personal_data(tmp_path: Path) -> None:
-    out = render(tmp_path, archetype="data-ml")
+def test_data_ml_card_asks_about_personal_data(shared_render: SharedRender) -> None:
+    out = shared_render(archetype="data-ml")
     card = (out / "MODEL_CARD.md").read_text(encoding="utf-8")
     assert card.split("---\n", 2)[2].startswith("\n# Model card: probe\n")
     assert "**Does the training data hold personal information?**" in card
@@ -2853,12 +2883,12 @@ def test_data_ml_card_asks_about_personal_data(tmp_path: Path) -> None:
     [("MIT", "mit"), ("Apache-2.0", "apache-2.0"), ("Proprietary", "other")],
 )
 def test_data_ml_card_has_metadata_intended_use_and_bias(
-    tmp_path: Path, license_: str, hf_license: str
+    shared_render: SharedRender, license_: str, hf_license: str
 ) -> None:
     """#334: Hugging Face-style front matter that parses, with the licence
     in Hugging Face's ids, and the intended use and bias sections beside
     "Limits", in that order, with the results line between them."""
-    out = render(tmp_path, archetype="data-ml", license=license_)
+    out = shared_render(archetype="data-ml", license=license_)
     card = (out / "MODEL_CARD.md").read_text(encoding="utf-8")
     assert card.startswith("---\n"), card[:80]
     _, front, body = card.split("---\n", 2)
@@ -2881,16 +2911,16 @@ def test_data_ml_card_has_metadata_intended_use_and_bias(
 
 
 @pytest.mark.parametrize("archetype", ["cli", "backend", "web"])
-def test_only_data_ml_gets_the_model_files(tmp_path: Path, archetype: str) -> None:
-    out = render(tmp_path, archetype=archetype)
+def test_only_data_ml_gets_the_model_files(shared_render: SharedRender, archetype: str) -> None:
+    out = shared_render(archetype=archetype)
     for name in ("MODEL_CARD.md", "tests/test_train.py", "src/probe/train.py"):
         assert not (out / name).exists(), f"{name} rendered for {archetype}"
     assert "scikit-learn" not in (out / "pyproject.toml").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_data_ml_gets_the_model_on_either_host(tmp_path: Path, host: str) -> None:
-    out = render(tmp_path, archetype="data-ml", host=host)
+def test_data_ml_gets_the_model_on_either_host(shared_render: SharedRender, host: str) -> None:
+    out = shared_render(archetype="data-ml", host=host)
     assert (out / "MODEL_CARD.md").is_file()
     assert (out / "src" / "probe" / "train.py").is_file()
     assert "## The model" in (out / "README.md").read_text(encoding="utf-8")
@@ -2907,12 +2937,12 @@ def _git_in(out: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_data_ml_keeps_data_out_of_git_but_says_where_it_lives(tmp_path: Path) -> None:
+def test_data_ml_keeps_data_out_of_git_but_says_where_it_lives(render_copy: RenderCopy) -> None:
     """Where data and notebooks live (#171; coolbress/plinth#708 left it for
     later): everything under `data/` stays out of git except the README that
     says what is there, a notebook is committed and its checkpoints are not.
     The rules are read by git itself, on files placed where a person puts them."""
-    out = render(tmp_path / "dml", archetype="data-ml")
+    out = render_copy(archetype="data-ml")
     readme = (out / "README.md").read_text(encoding="utf-8")
     assert "## Data and notebooks" in readme
     assert "outputs cleared" in readme
@@ -2943,12 +2973,14 @@ def test_data_ml_keeps_data_out_of_git_but_says_where_it_lives(tmp_path: Path) -
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("name", ["explore.ipynb", "분석.ipynb"])
-def test_a_notebook_committed_with_outputs_fails_the_tree_check(tmp_path: Path, name: str) -> None:
+def test_a_notebook_committed_with_outputs_fails_the_tree_check(
+    render_copy: RenderCopy, name: str
+) -> None:
     """The notebooks line is held by a test, not left to memory: a committed
     notebook with an output fails `tests/test_tree_hygiene.py`, cleared it passes.
     A name outside ASCII too: git quotes such a path unless asked for NUL-separated
     output, and a quoted path matched no `.ipynb` suffix, so the check passed."""
-    out = render(tmp_path / "nb", archetype="data-ml")
+    out = render_copy(archetype="data-ml")
     cell: dict[str, Any] = {"cell_type": "code", "metadata": {}, "source": ["1 + 1"]}
     notebook = out / "notebooks" / name
     notebook.parent.mkdir()
@@ -2988,8 +3020,8 @@ def test_a_notebook_committed_with_outputs_fails_the_tree_check(tmp_path: Path, 
 
 
 @pytest.mark.parametrize("archetype", ["cli", "library", "backend", "web"])
-def test_only_data_ml_gets_the_data_folder(tmp_path: Path, archetype: str) -> None:
-    out = render(tmp_path, archetype=archetype)
+def test_only_data_ml_gets_the_data_folder(shared_render: SharedRender, archetype: str) -> None:
+    out = shared_render(archetype=archetype)
     assert not (out / "data").exists()
     assert "## Data and notebooks" not in (out / "README.md").read_text(encoding="utf-8")
 
@@ -3107,7 +3139,8 @@ def _check_files(out: Path, files: dict[str, str], assets: str = "") -> Any:
     return subprocess.run(run, cwd=release, env=env, capture_output=True, text=True, check=False)  # noqa: S603
 
 
-def test_data_ml_release_writes_sums_that_match_the_files(data_ml: Path) -> None:
+def test_data_ml_release_writes_sums_that_match_the_files(render_copy: RenderCopy) -> None:
+    data_ml = render_copy(archetype="data-ml", owner="someone")
     import hashlib
 
     done = _check_files(data_ml, GOOD)
@@ -3148,11 +3181,12 @@ DATA_HASH = "ab" * 32
     ],
 )
 def test_data_ml_release_takes_a_project_with_or_without_the_hash(
-    data_ml: Path, files: dict[str, str]
+    render_copy: RenderCopy, files: dict[str, str]
 ) -> None:
     """#334: an older project's `train.py` writes no hash and its card has no
     "Intended use" or "Bias"; it still releases after `copier update` brings
     the new `release.yml`. A new one's hash is accepted."""
+    data_ml = render_copy(archetype="data-ml", owner="someone")
     done = _check_files(data_ml, files)
     assert done.returncode == 0, done.stdout + done.stderr
     assert (data_ml / "release" / "SHA256SUMS").is_file()
@@ -3208,12 +3242,13 @@ def test_data_ml_release_takes_a_project_with_or_without_the_hash(
     ],
 )
 def test_data_ml_release_stops_before_any_upload(
-    data_ml: Path, files: dict[str, str], assets: str, title: str
+    render_copy: RenderCopy, files: dict[str, str], assets: str, title: str
 ) -> None:
     """A missing or broken `metrics.json`, a card that does not say how the
     model was made from the tagged commit, or a pickle in the list, stops the
     `model` job, which the job that creates the release needs: no release,
     and no draft."""
+    data_ml = render_copy(archetype="data-ml", owner="someone")
     done = _check_files(data_ml, files, assets)
     assert done.returncode == 1, done.stdout + done.stderr
     assert f"::error title={title}" in done.stdout
@@ -3223,10 +3258,11 @@ def test_data_ml_release_stops_before_any_upload(
 
 @pytest.mark.parametrize("front", ["---\nlicense: mit\ntags:\n  - sklearn\n---\n\n", ""])
 def test_data_ml_release_notes_leave_the_card_metadata_out(
-    data_ml: Path, tmp_path: Path, front: str
+    render_copy: RenderCopy, tmp_path: Path, front: str
 ) -> None:
     """#334: the notes are the card and the metrics; the card's front matter
     is metadata, which a release page would show as a rule and a heading."""
+    data_ml = render_copy(archetype="data-ml", owner="someone")
     release = data_ml / "release"
     shutil.rmtree(release, ignore_errors=True)
     release.mkdir()
@@ -3245,7 +3281,10 @@ def test_data_ml_release_notes_leave_the_card_metadata_out(
     assert '{"accuracy": 0.97}' in notes
 
 
-def test_data_ml_release_without_a_signature_says_so_and_does_not_fail(data_ml: Path) -> None:
+def test_data_ml_release_without_a_signature_says_so_and_does_not_fail(
+    render_copy: RenderCopy,
+) -> None:
+    data_ml = render_copy(archetype="data-ml", owner="someone")
     summary = data_ml / "summary.md"
     env = {"SERVER": "https://github.com", "ASSETS": _release(data_ml)["env"]["ASSETS"]}
     env |= {"GITHUB_REPOSITORY": "someone/probe", "GITHUB_REF_NAME": "v0.1.0"}
@@ -3274,12 +3313,12 @@ def _all_release_steps(out: Path) -> list[tuple[str, dict[str, Any]]]:
 
 @pytest.mark.parametrize("archetype", ["cli", "library", "backend", "data-ml"])
 def test_each_release_makes_an_sbom_with_a_pinned_syft_and_attaches_it(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """Every archetype that releases makes an SPDX SBOM with the same syft,
     a release binary checked against a SHA256 written here, and the step
     that creates the GitHub Release attaches it."""
-    out = render(tmp_path, archetype=archetype)
+    out = shared_render(archetype=archetype)
     steps = _all_release_steps(out)
     (install,) = [s for _, s in steps if s.get("name") == INSTALL_SYFT]
     assert install["env"]["SYFT_VERSION"] == "1.55.0"
@@ -3295,13 +3334,13 @@ def test_each_release_makes_an_sbom_with_a_pinned_syft_and_attaches_it(
 
 @pytest.mark.parametrize("archetype", ["cli", "library"])
 def test_package_sbom_is_of_the_wheel_installed_and_never_goes_to_pypi(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """The wheel holds no list of what it installs, so the SBOM is of a fresh
     environment with the built wheel installed at the lockfile's runtime
     versions. It travels apart from `dist/`, which the publish job uploads
     whole to PyPI, and PyPI refuses a file that is not a distribution."""
-    out = render(tmp_path, archetype=archetype)
+    out = shared_render(archetype=archetype)
     build = _release(out)["jobs"]["build"]["steps"]
     names = [s.get("name") or s.get("run") or s["uses"] for s in build]
     sbom_step = "Make the SBOM of the wheel and what it installs"
