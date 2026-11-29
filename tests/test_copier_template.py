@@ -45,14 +45,14 @@ CONFIG = TEMPLATE_ROOT / "copier.yml"
 SUBDIR = TEMPLATE_ROOT / "template"
 
 
-@pytest.fixture(scope="module")
-def rendered(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("cli"))
+@pytest.fixture
+def rendered(shared_render: SharedRender) -> Path:
+    return shared_render()
 
 
-@pytest.fixture(scope="module")
-def backend(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("backend"), archetype="backend", owner="someone")
+@pytest.fixture
+def backend(shared_render: SharedRender) -> Path:
+    return shared_render(archetype="backend", owner="someone")
 
 
 # ── the configuration itself ──────────────────────────────────────────────
@@ -3032,9 +3032,9 @@ def test_only_data_ml_gets_the_data_folder(shared_render: SharedRender, archetyp
 PICKLES = (".pkl", ".pickle", ".joblib", ".pt")
 
 
-@pytest.fixture(scope="module")
-def data_ml(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("data-ml"), archetype="data-ml", owner="someone")
+@pytest.fixture
+def data_ml(shared_render: SharedRender) -> Path:
+    return shared_render(archetype="data-ml", owner="someone")
 
 
 def _steps(out: Path, job: str) -> dict[str, dict[str, Any]]:
@@ -6694,10 +6694,12 @@ UNRENDERED = re.compile(r"\{%|" + r"(?<!\$)\{\{[^}]*(?:" + "|".join(ANSWER_VARS)
 
 
 @pytest.mark.parametrize("archetype", sorted(SERVABLE))
-def test_no_unrendered_jinja_survives_into_an_instance(tmp_path: Path, archetype: str) -> None:
+def test_no_unrendered_jinja_survives_into_an_instance(
+    shared_render: SharedRender, archetype: str
+) -> None:
     """A file that is not `.jinja` is copied as is; a condition written in it leaks
     into the instance as text, and a YAML file with `{% if %}` in it is broken."""
-    out = render(tmp_path / f"jinja-{archetype}", archetype=archetype)
+    out = shared_render(archetype=archetype)
     leaked = {}
     for f in sorted(out.rglob("*")):
         if not f.is_file() or ".git" in f.parts or f.suffix in {".lock", ".pyc"}:
@@ -6725,9 +6727,9 @@ def test_no_unrendered_jinja_survives_into_an_instance(tmp_path: Path, archetype
 # ── name substitution ─────────────────────────────────────────────────────
 
 
-def test_repository_name_becomes_a_python_package_name(tmp_path: Path) -> None:
+def test_repository_name_becomes_a_python_package_name(shared_render: SharedRender) -> None:
     """`my.app` -> `my_app`: a repository name and a package name follow different rules."""
-    out = render(tmp_path / "dotted", project_name="my.app", owner="someone")
+    out = shared_render(project_name="my.app", owner="someone")
     assert (out / "src" / "my_app" / "__init__.py").is_file()
     assert (out / "tests" / "test_my_app.py").is_file()
     assert "from my_app import" in (out / "tests" / "test_my_app.py").read_text(encoding="utf-8")
@@ -6739,10 +6741,10 @@ def test_repository_name_becomes_a_python_package_name(tmp_path: Path) -> None:
 
 
 def test_license_answer_reaches_pyproject_and_the_license_file(
-    tmp_path: Path, rendered: Path
+    shared_render: SharedRender, rendered: Path
 ) -> None:
     """Measured 2026-09-07: Apache-2.0 in pyproject with an MIT LICENSE beside it."""
-    out = render(tmp_path / "apache", license="Apache-2.0", owner="someone")
+    out = shared_render(license="Apache-2.0", owner="someone")
     assert 'license = "Apache-2.0"' in (out / "pyproject.toml").read_text(encoding="utf-8")
     year = time.strftime("%Y")  # the template takes it from copier's strftime filter, same clock
     apache = (out / "LICENSE").read_text(encoding="utf-8")
@@ -6780,13 +6782,15 @@ def test_license_offers_proprietary_beside_the_two_grants() -> None:
 
 
 @pytest.mark.parametrize("choice", [*sorted(_license_question()["choices"].values()), None])
-def test_each_license_choice_renders_its_own_license(tmp_path: Path, choice: str | None) -> None:
+def test_each_license_choice_renders_its_own_license(
+    shared_render: SharedRender, choice: str | None
+) -> None:
     """Each choice copier.yml offers, and no answer at all, rendered for real:
     a choice listed but broken in `LICENSE.jinja` fails here, not in an
     instance (#289). `None` leaves the question unanswered: MIT, the default."""
     import tomllib
 
-    out = render(tmp_path / "lic", license=choice)
+    out = shared_render(license=choice)
     answered = choice or "MIT"
     line, field = LICENSE_RENDERS[answered]
     notice = (out / "LICENSE").read_text(encoding="utf-8")
@@ -6806,14 +6810,14 @@ def test_each_license_choice_renders_its_own_license(tmp_path: Path, choice: str
     + [(a, "gitlab") for a in ("cli", "library", "backend", "data-ml")],
 )
 def test_proprietary_grants_nothing_and_cannot_be_uploaded(
-    tmp_path: Path, archetype: str, host: str
+    tmp_path: Path, render_copy: RenderCopy, archetype: str, host: str
 ) -> None:
     """`Proprietary`: an all-rights-reserved notice and no grant in `LICENSE`,
     a PEP 639 `LicenseRef-` expression, and the classifier PyPI refuses, so
     an upload by mistake fails (#289). `uv build` checks the metadata."""
     import tomllib
 
-    out = render(tmp_path / "p", archetype=archetype, host=host, license="Proprietary")
+    out = render_copy(archetype=archetype, host=host, license="Proprietary")
     year = time.strftime("%Y")
     notice = (out / "LICENSE").read_text(encoding="utf-8")
     assert f"Copyright (c) {year} the probe authors. All rights reserved." in notice, notice
@@ -6834,22 +6838,22 @@ def test_proprietary_grants_nothing_and_cannot_be_uploaded(
     assert sorted(p.suffix for p in (tmp_path / "dist").glob("[!.]*")) == [".gz", ".whl"]
 
 
-def test_proprietary_names_the_owner(tmp_path: Path) -> None:
-    out = render(tmp_path / "owned", license="Proprietary", owner="someone")
+def test_proprietary_names_the_owner(shared_render: SharedRender) -> None:
+    out = shared_render(license="Proprietary", owner="someone")
     year = time.strftime("%Y")
     notice = (out / "LICENSE").read_text(encoding="utf-8")
     assert f"Copyright (c) {year} someone. All rights reserved." in notice, notice
 
 
-def test_lockfile_carries_the_package_name(tmp_path: Path) -> None:
+def test_lockfile_carries_the_package_name(shared_render: SharedRender) -> None:
     """A mismatch fails `uv sync --locked` on the new repository's first pull request."""
-    out = render(tmp_path / "locked", project_name="my.app")
+    out = shared_render(project_name="my.app")
     assert 'name = "my_app"' in (out / "uv.lock").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("archetype", ["cli", "library", "backend", "data-ml", "web"])
 def test_only_cli_declares_a_command_named_after_the_package(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """A `cli` published to PyPI gives `pip install` a command running
     `python -m <package>`'s `main` (coolbress/plinth#749). It has the package's
@@ -6857,19 +6861,19 @@ def test_only_cli_declares_a_command_named_after_the_package(
     `.app` (exit 137, measured), and `my.app` is a valid repository name."""
     import tomllib
 
-    out = render(tmp_path / archetype, archetype=archetype, project_name="my.app")
+    out = shared_render(archetype=archetype, project_name="my.app")
     project = tomllib.loads((out / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     expected = {"my_app": "my_app.__main__:main"} if archetype == "cli" else None
     assert project.get("scripts") == expected, project.get("scripts")
 
 
 @pytest.mark.parametrize("archetype", ["cli", "library", "backend", "data-ml", "web"])
-def test_library_and_cli_say_they_are_typed(tmp_path: Path, archetype: str) -> None:
+def test_library_and_cli_say_they_are_typed(shared_render: SharedRender, archetype: str) -> None:
     """They ship `py.typed`; the classifier says so on the package index
     (coolbress/plinth#749)."""
     import tomllib
 
-    out = render(tmp_path / archetype, archetype=archetype)
+    out = shared_render(archetype=archetype)
     project = tomllib.loads((out / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     typed = "Typing :: Typed" in project.get("classifiers", [])
     assert typed is (archetype in ("cli", "library")), project.get("classifiers")
@@ -7040,13 +7044,13 @@ def test_a_name_whose_test_a_shipped_test_takes_is_refused(
 
 @pytest.mark.parametrize("archetype", sorted(SERVABLE))
 def test_an_archetype_refuses_exactly_the_names_its_shipped_tests_take(
-    tmp_path: Path, archetype: str
+    tmp_path: Path, shared_render: SharedRender, archetype: str
 ) -> None:
     """The refused pairs are what each archetype really renders into `tests/`, so a
     test added there, or an `_exclude` line changed, fails here until the list in
     `copier.yml` follows. A pair that does not collide is still accepted: a `cli`
     project named `access` rendered before, and an update validates it again."""
-    out = render(tmp_path / "control", archetype=archetype)
+    out = shared_render(archetype=archetype)
     shipped = {
         f.name.removeprefix("test_").removesuffix(".py") for f in (out / "tests").glob("test_*.py")
     } - {"probe"}
@@ -7061,7 +7065,7 @@ def test_an_archetype_refuses_exactly_the_names_its_shipped_tests_take(
 
 @pytest.mark.parametrize("archetype", sorted(SERVABLE))
 def test_a_name_another_archetypes_test_takes_still_renders_its_own_test(
-    tmp_path: Path, archetype: str
+    tmp_path: Path, shared_render: SharedRender, archetype: str
 ) -> None:
     """A `cli` project named `access` rendered without `tests/test_access.py`: the
     `_exclude` line that leaves out the web archetype's shipped test matched the
@@ -7075,7 +7079,7 @@ def test_a_name_another_archetypes_test_takes_still_renders_its_own_test(
     assert accepted, f"{archetype} refuses every shipped test's name: nothing was checked"
     missing = []
     for stem in accepted:
-        own = render(tmp_path / stem, project_name=stem, archetype=archetype) / "tests"
+        own = shared_render(project_name=stem, archetype=archetype) / "tests"
         own /= f"test_{stem}.py"
         if not own.is_file() or f"from {stem} import greet" not in own.read_text(encoding="utf-8"):
             missing.append(stem)
@@ -7085,13 +7089,13 @@ def test_a_name_another_archetypes_test_takes_still_renders_its_own_test(
 @pytest.mark.parametrize("archetype", sorted(SERVABLE))
 @pytest.mark.parametrize("name", ["dist", "data"])
 def test_a_package_named_like_an_excluded_root_folder_still_renders(
-    tmp_path: Path, name: str, archetype: str
+    shared_render: SharedRender, name: str, archetype: str
 ) -> None:
     """`_exclude` matches like `.gitignore`: an unanchored `dist` or `data` also
     matched `src/dist/` and `src/data/`, and the project rendered with an empty
     `src/` (coolbress/plinth-template#260). The root folder is still left out
     where it was: `data/` ships with `data-ml` only, `dist/` never."""
-    proj = render(tmp_path, project_name=name, archetype=archetype)
+    proj = shared_render(project_name=name, archetype=archetype)
     assert (proj / "src" / name / "__init__.py").is_file(), sorted(
         str(p.relative_to(proj)) for p in (proj / "src").rglob("*")
     )
@@ -7100,12 +7104,14 @@ def test_a_package_named_like_an_excluded_root_folder_still_renders(
 
 
 @pytest.mark.parametrize("name", ["dist", "build", "htmlcov", "staticfiles"])
-def test_a_package_named_like_an_ignored_folder_is_committed(tmp_path: Path, name: str) -> None:
+def test_a_package_named_like_an_ignored_folder_is_committed(
+    render_copy: RenderCopy, name: str
+) -> None:
     """The project's `.gitignore` ignored `dist/` at any depth, so a project named
     `dist` never committed `src/dist/`, and hatchling, which follows
     `.gitignore`, built a wheel without it (coolbress/plinth-template#260).
     The folders the tools write are still ignored where the tools write them."""
-    proj = render(tmp_path, project_name=name)
+    proj = render_copy(project_name=name)
     _git(proj, "init", "-q")
     ignored = _git_in(proj, "check-ignore", "-v", f"src/{name}/__init__.py")
     assert ignored.returncode == 1, ignored.stdout
@@ -7293,10 +7299,10 @@ def test_a_name_that_is_not_a_distribution_name_is_refused(tmp_path: Path, bad: 
 E2E_ARCHETYPES = ("cli", "library", "backend", "data-ml", "web", "dashboard")
 
 
-def test_the_e2e_representatives_still_cover_every_archetype(tmp_path: Path) -> None:
+def test_the_e2e_representatives_still_cover_every_archetype(shared_render: SharedRender) -> None:
     sets = {}
     for archetype in SERVABLE:
-        out = render(tmp_path / f"cover-{archetype}", archetype=archetype)
+        out = shared_render(archetype=archetype)
         sets[archetype] = frozenset(
             f.relative_to(out).as_posix()
             for f in out.rglob("*")
@@ -7319,7 +7325,9 @@ def test_the_e2e_representatives_still_cover_every_archetype(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize("archetype", sorted(SERVABLE))
-def test_an_xfail_test_that_passes_fails_the_run(tmp_path: Path, archetype: str) -> None:
+def test_an_xfail_test_that_passes_fails_the_run(
+    tmp_path: Path, shared_render: SharedRender, archetype: str
+) -> None:
     """`xfail_strict = true` beside `--strict-markers`: a test marked as
     expected to fail that passes is a failure, so the mark goes when the bug
     it waited on is fixed (coolbress/plinth-template#335). The instance's own
@@ -7327,7 +7335,7 @@ def test_an_xfail_test_that_passes_fails_the_run(tmp_path: Path, archetype: str)
     run passes, which is what it did before."""
     import tomllib
 
-    out = render(tmp_path / archetype, archetype=archetype)
+    out = shared_render(archetype=archetype)
     pyproject = (out / "pyproject.toml").read_text(encoding="utf-8")
     ini = tomllib.loads(pyproject)["tool"]["pytest"]["ini_options"]
     assert ini["xfail_strict"] is True
@@ -7367,12 +7375,13 @@ def test_an_xfail_test_that_passes_fails_the_run(tmp_path: Path, archetype: str)
     # A dashboard on GitLab as well: its page runs locally there (#1069).
     [(a, "github") for a in E2E_ARCHETYPES] + [("dashboard", "gitlab")],
 )
-def test_generated_project_passes_its_own_checks(tmp_path: Path, archetype: str, host: str) -> None:
+def test_generated_project_passes_its_own_checks(
+    render_copy: RenderCopy, archetype: str, host: str
+) -> None:
     """A render that succeeds and a generated repository that is green are two
     different sentences. `uv.lock` carries the project name; a mismatch fails
     the first pull request behind a wall that then stays shut."""
-    out = render(
-        tmp_path / f"e2e-{archetype}-{host}",
+    out = render_copy(
         project_name="my.app",
         archetype=archetype,
         owner="someone",
@@ -7402,7 +7411,7 @@ LONG_NAME = "a-subscription-tracker-for-households-and-team"
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("archetype", SERVABLE)
-def test_a_long_package_name_passes_ruff(tmp_path: Path, archetype: str) -> None:
+def test_a_long_package_name_passes_ruff(render_copy: RenderCopy, archetype: str) -> None:
     """`ci / lint` is green from the first commit with a long name too: the
     rendered project's own ruff, at the version its lockfile pins."""
     # Each archetype with every file it can have: the scheduled run's test and
@@ -7410,7 +7419,7 @@ def test_a_long_package_name_passes_ruff(tmp_path: Path, archetype: str) -> None
     extra: dict[str, Any] = {"scheduled_run": True} if archetype == "cli" else {}
     if archetype in ("cli", "dashboard", "backend"):
         extra["calls_claude"] = True
-    out = render(tmp_path / archetype, project_name=LONG_NAME, archetype=archetype, **extra)
+    out = render_copy(project_name=LONG_NAME, archetype=archetype, **extra)
     lock = (out / "uv.lock").read_text(encoding="utf-8")
     pinned = re.search(r'name = "ruff"\nversion = "([^"]+)"', lock)
     assert pinned, "uv.lock pins no ruff"
@@ -7423,7 +7432,7 @@ def test_a_long_package_name_passes_ruff(tmp_path: Path, archetype: str) -> None
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_web_entry_point_refuses_then_serves(tmp_path: Path) -> None:
+def test_web_entry_point_refuses_then_serves(render_copy: RenderCopy) -> None:
     """What the web image check asks, without Docker: installed without the dev
     tools, as the image is, `python -m <package>` refuses to start without
     production's settings, and with them its first line says it started and
@@ -7431,7 +7440,7 @@ def test_web_entry_point_refuses_then_serves(tmp_path: Path) -> None:
     import socket
     import urllib.request
 
-    out = render(tmp_path / "serve", archetype="web")
+    out = render_copy(archetype="web")
     subprocess.run(["uv", "sync", "--locked", "--no-dev", "--quiet"], cwd=out, check=True)  # noqa: S607
     python = str(out / ".venv" / "bin" / "python")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "DATABASE_URL"))}
@@ -7474,7 +7483,7 @@ def test_web_entry_point_refuses_then_serves(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_web_entry_point_serves_render_s_own_host_only(tmp_path: Path) -> None:
+def test_web_entry_point_serves_render_s_own_host_only(render_copy: RenderCopy) -> None:
     """With `RENDER_EXTERNAL_HOSTNAME` and no `DJANGO_ALLOWED_HOSTS`, as on a
     Render service whose form held a guessed host, the server starts, answers
     on that host, and refuses another with 400 (#105)."""
@@ -7482,7 +7491,7 @@ def test_web_entry_point_serves_render_s_own_host_only(tmp_path: Path) -> None:
     import urllib.error
     import urllib.request
 
-    out = render(tmp_path / "serve", archetype="web")
+    out = render_copy(archetype="web")
     subprocess.run(["uv", "sync", "--locked", "--no-dev", "--quiet"], cwd=out, check=True)  # noqa: S607
     python = str(out / ".venv" / "bin" / "python")
     with socket.socket() as sock:
@@ -7536,7 +7545,7 @@ def _readme_block(readme: str, heading: str) -> tuple[str, list[str]]:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_web_readme_local_steps_bring_the_app_up(tmp_path: Path) -> None:
+def test_web_readme_local_steps_bring_the_app_up(render_copy: RenderCopy) -> None:
     """A fresh web render, the README's local steps run as written: before
     them, `python -m <package>` with `DJANGO_DEBUG=1` refused for want of
     production's settings and nothing said what else to do (#171). Two
@@ -7550,7 +7559,7 @@ def test_web_readme_local_steps_bring_the_app_up(tmp_path: Path) -> None:
     import urllib.parse
     import urllib.request
 
-    out = render(tmp_path / "local", archetype="web")
+    out = render_copy(archetype="web")
     section, lines = _readme_block(
         (out / "README.md").read_text(encoding="utf-8"), "## Run it on your computer"
     )
@@ -7629,10 +7638,12 @@ def test_web_readme_local_steps_bring_the_app_up(tmp_path: Path) -> None:
         server.wait(timeout=10)
 
 
-def test_dockerfile_comment_says_what_the_image_runs(tmp_path: Path, backend: Path) -> None:
+def test_dockerfile_comment_says_what_the_image_runs(
+    shared_render: SharedRender, backend: Path
+) -> None:
     """The web image serves Django under uvicorn; its Dockerfile said no
     framework was chosen, which is true of `backend` only (#171)."""
-    web = (render(tmp_path / "web", archetype="web") / "Dockerfile").read_text(encoding="utf-8")
+    web = (shared_render(archetype="web") / "Dockerfile").read_text(encoding="utf-8")
     cmd = web.split("\nCMD ", 1)[0].rsplit("\n\n", 1)[1]
     assert "No framework" not in web
     assert "Django" in cmd, cmd
@@ -7652,13 +7663,13 @@ def test_dockerfile_comment_says_what_the_image_runs(tmp_path: Path, backend: Pa
     ],
 )
 def test_dockerfile_run_stage_applies_debian_updates(
-    tmp_path: Path, archetype: str, host: str
+    shared_render: SharedRender, archetype: str, host: str
 ) -> None:
     """The official Python image can lag a Debian fix by more than the
     `image` job's 14 days, so the run stage upgrades its packages at build;
     the build stage, which the shipped image does not carry, does not (#281).
     GitLab's `docker-image` job scans nothing, so its comment names no gate."""
-    out = render(tmp_path, archetype=archetype, host=host)
+    out = shared_render(archetype=archetype, host=host)
     text = (out / "Dockerfile").read_text(encoding="utf-8")
     build, run = text.split("# ── run stage", 1)
     upgrade = (
@@ -7680,10 +7691,12 @@ def test_dockerfile_run_stage_applies_debian_updates(
         assert "`image` job fails a fix older than 14 days" in between, between
 
 
-def test_web_readme_says_first_account_and_restore(tmp_path: Path, backend: Path) -> None:
+def test_web_readme_says_first_account_and_restore(
+    shared_render: SharedRender, backend: Path
+) -> None:
     """What the first live deploy had to find out by hand (#105): the first
     account, the restore and its window, the wait and the real host."""
-    readme = (render(tmp_path / "readme", archetype="web") / "README.md").read_text("utf-8")
+    readme = (shared_render(archetype="web") / "README.md").read_text("utf-8")
     flat = " ".join(readme.split())
     for fact in (
         "**Shell**",
@@ -7731,12 +7744,15 @@ def _git_ls_files_stderr(cwd: Path, language: str) -> str:
     return done.stderr
 
 
-def test_tree_hygiene_skips_outside_a_repository_in_git_s_own_language(rendered: Path) -> None:
+def test_tree_hygiene_skips_outside_a_repository_in_git_s_own_language(
+    render_copy: RenderCopy,
+) -> None:
     """A fresh render is not a repository, and git says so in whatever language
     it speaks. The instance's `tracked()` pins that one message to `LC_ALL=C`
     instead of hoping for English: before it did, `LANGUAGE=fr` turned the
     narrow skip into three failures and took this file's own render check down
     with them (#19)."""
+    rendered = render_copy()
     translated = [
         language
         for language in ("fr", "ko", "de")
@@ -7861,7 +7877,9 @@ def test_a_raised_plinth_sha_survives_an_update_that_passes_it(tmp_path: Path) -
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_generated_project_passes_the_floor_check(tmp_path: Path) -> None:
+def test_generated_project_passes_the_floor_check(
+    tmp_path: Path, shared_render: SharedRender
+) -> None:
     """plinth's `ci / floor-check` runs `scripts/floor-check.py` at the pinned
     commit against the instance. The same checker, the same commit, offline."""
     checker = tmp_path / "floor-check.py"
@@ -7878,7 +7896,7 @@ def test_generated_project_passes_the_floor_check(tmp_path: Path) -> None:
         assert not os.environ.get("CI"), f"could not fetch the checker on CI: {fetched.stderr}"
         pytest.skip("could not fetch floor-check.py (offline)")
     for archetype in E2E_ARCHETYPES:
-        out = render(tmp_path / f"floor-{archetype}", archetype=archetype, owner="someone")
+        out = shared_render(archetype=archetype, owner="someone")
         done = subprocess.run(  # noqa: S603
             ["python3", str(checker), "--root", str(out), "--no-network"],  # noqa: S607
             capture_output=True,
@@ -7890,7 +7908,7 @@ def test_generated_project_passes_the_floor_check(tmp_path: Path) -> None:
         )
 
 
-def test_service_archetype_image_actually_builds_and_runs(tmp_path: Path) -> None:
+def test_service_archetype_image_actually_builds_and_runs(render_copy: RenderCopy) -> None:
     """The one test that tells the Dockerfile from a stub: build it and run it.
     Skipped only on a machine without docker; CI has it, and the assertion
     below makes sure the skip cannot hide there."""
@@ -7898,7 +7916,7 @@ def test_service_archetype_image_actually_builds_and_runs(tmp_path: Path) -> Non
         assert not os.environ.get("CI"), "CI has no docker: the image test tried to skip silently"
         pytest.skip("docker is not installed (a laptop); on CI the assertion above stops this")
 
-    out = render(tmp_path / "svc", archetype="backend", owner="someone")
+    out = render_copy(archetype="backend", owner="someone")
     tag = "plinth-template-probe:test"
     built = subprocess.run(  # noqa: S603
         ["docker", "build", "-t", tag, "."],  # noqa: S607
@@ -7928,9 +7946,9 @@ def test_service_archetype_image_actually_builds_and_runs(tmp_path: Path) -> Non
     assert whoami.stdout.strip() != "root", "the container runs as root"
 
 
-def test_web_archetype_image_job_passes_as_rendered(tmp_path: Path) -> None:
+def test_web_archetype_image_job_passes_as_rendered(render_copy: RenderCopy) -> None:
     """The web instance's `image` job, run as rendered: its own `run:` steps, in
-    order, on a fresh render. The steps are read from the rendered `ci.yml`, not
+    order, on a copy of the render. The steps are read from the rendered `ci.yml`, not
     copied here, so this test and the job cannot drift (plinth #612). Then the
     admin's stylesheet from the running container: `collectstatic` ran inside
     the image's build. Skipped only on a machine without docker, as the backend
@@ -7939,7 +7957,7 @@ def test_web_archetype_image_job_passes_as_rendered(tmp_path: Path) -> None:
         assert not os.environ.get("CI"), "CI has no docker: the web image test tried to skip"
         pytest.skip("docker is not installed (a laptop); on CI the assertion above stops this")
 
-    out = render(tmp_path / "web-image", project_name="web.probe", archetype="web", owner="x")
+    out = render_copy(project_name="web.probe", archetype="web", owner="x")
     ci = yaml.safe_load((out / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     job = ci["jobs"]["image"]["steps"]
     # The build and the start; the vulnerability scan after them fetches grype
@@ -7997,9 +8015,9 @@ def test_web_archetype_image_job_passes_as_rendered(tmp_path: Path) -> None:
 # ── host: gitlab (plinth #353) ────────────────────────────────────────────
 
 
-@pytest.fixture(scope="module")
-def gitlab(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("gitlab"), host="gitlab", owner="someone")
+@pytest.fixture
+def gitlab(shared_render: SharedRender) -> Path:
+    return shared_render(host="gitlab", owner="someone")
 
 
 @pytest.mark.parametrize("name", ["Feature", "Task"])
@@ -8017,9 +8035,9 @@ def test_gitlab_change_templates_have_the_two_fields(gitlab: Path, name: str) ->
     assert 'say in the merge request which "When … then …" line each test covers' in contributing
 
 
-@pytest.fixture(scope="module")
-def gitlab_backend(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("gitlab-backend"), host="gitlab", archetype="backend")
+@pytest.fixture
+def gitlab_backend(shared_render: SharedRender) -> Path:
+    return shared_render(host="gitlab", archetype="backend")
 
 
 def _default(question: str) -> str:
@@ -8412,11 +8430,10 @@ def test_no_event_is_no_subject(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _event_subject() is None
 
 
-def test_a_pin_and_its_checksum_are_rendered_and_recorded(tmp_path: Path) -> None:
+def test_a_pin_and_its_checksum_are_rendered_and_recorded(shared_render: SharedRender) -> None:
     """Another pin renders with the checksum given for it, and both are recorded,
     so an update that passes the instance's pin and checksum keeps them."""
-    out = render(
-        tmp_path / "given",
+    out = shared_render(
         host="gitlab",
         plinth_sha="0" * 40,
         plinth_gitlab_integrity="A" * 43 + "=",
@@ -8430,13 +8447,13 @@ def test_a_pin_and_its_checksum_are_rendered_and_recorded(tmp_path: Path) -> Non
     )
 
 
-def test_another_pin_may_share_the_default_checksum(tmp_path: Path) -> None:
+def test_another_pin_may_share_the_default_checksum(shared_render: SharedRender) -> None:
     """The file can have the same bytes at another commit, so its checksum is the
     default's: an update that keeps an older pin over an unchanged file must
     render. A checksum that does not match fails the pipeline on GitLab with
     "failed integrity check", before any job, which is visible and fixed by
     passing the right one."""
-    out = render(tmp_path / "shared", host="gitlab", plinth_sha="0" * 40)
+    out = shared_render(host="gitlab", plinth_sha="0" * 40)
     ci = (out / ".gitlab-ci.yml").read_text(encoding="utf-8")
     assert f"plinth/{'0' * 40}/gitlab/python-ci.yml" in ci
     assert f"integrity: sha256-{_default('plinth_gitlab_integrity')}" in ci
@@ -8535,10 +8552,10 @@ def test_no_unrendered_jinja_survives_into_a_gitlab_instance(gitlab_backend: Pat
 
 
 @pytest.mark.parametrize("archetype", ["cli", "backend"])
-def test_gitlab_ci_is_yaml_gitlab_can_load(tmp_path: Path, archetype: str) -> None:
+def test_gitlab_ci_is_yaml_gitlab_can_load(shared_render: SharedRender, archetype: str) -> None:
     """GitLab refuses a pipeline whose YAML does not parse, with no job (a script
     line holding `": "` once did)."""
-    out = render(tmp_path / archetype, host="gitlab", archetype=archetype)
+    out = shared_render(host="gitlab", archetype=archetype)
     doc = yaml.safe_load((out / ".gitlab-ci.yml").read_text(encoding="utf-8"))
     assert isinstance(doc, dict), doc
     assert doc["include"][0]["remote"].startswith(
@@ -8586,7 +8603,7 @@ ARCHETYPE_PRODUCES = (
 )
 
 
-def test_the_data_ml_choice_reads_as_a_model_trained_here(tmp_path: Path) -> None:
+def test_the_data_ml_choice_reads_as_a_model_trained_here(shared_render: SharedRender) -> None:
     """#334: "Data or ML" read as "works with data", and a collector that
     trains nothing took it (coolbress/plinth#799 F37). The label changed; the
     key every answers file records did not, so a render of the choice still
@@ -8596,7 +8613,7 @@ def test_the_data_ml_choice_reads_as_a_model_trained_here(tmp_path: Path) -> Non
     assert choices["A model trained here (ML)"] == "data-ml"
     assert "Data or ML" not in choices
     assert list(choices.values()) == ["cli", "library", "backend", "data-ml", "web", "dashboard"]
-    out = render(tmp_path, archetype=choices["A model trained here (ML)"])
+    out = shared_render(archetype=choices["A model trained here (ML)"])
     assert _answers(out)["archetype"] == "data-ml"
     assert (out / "MODEL_CARD.md").is_file()
 
@@ -8608,7 +8625,7 @@ def _release_triggers(out: Path) -> dict[Any, Any]:
 
 
 def test_the_archetype_question_says_what_each_choice_produces(
-    rendered: Path, tmp_path: Path
+    rendered: Path, shared_render: SharedRender
 ) -> None:
     """The wording, and the renders it describes: the help's claims about the
     model card and the release workflow stay true of what copier writes."""
@@ -8627,14 +8644,13 @@ def test_the_archetype_question_says_what_each_choice_produces(
     assert "v*" in cli["push"]["tags"]
 
     # data-ml on GitHub: a model card, and a release on `v*` tags only.
-    gh = render(tmp_path / "gh-data-ml", archetype="data-ml", owner="someone")
+    gh = shared_render(archetype="data-ml", owner="someone")
     assert (gh / "MODEL_CARD.md").is_file(), "data-ml on GitHub has no model card"
     data_ml = _release_triggers(gh)
     assert data_ml == {"push": {"tags": ["v*"]}}, f"data-ml's release triggers: {data_ml}"
 
     # data-ml on GitLab: no release workflow, which is why the help says "On GitHub".
-    gl = render(
-        tmp_path / "gl-data-ml",
+    gl = shared_render(
         archetype="data-ml",
         owner="someone",
         host="gitlab",
@@ -8686,7 +8702,9 @@ def _imports_of_the_built_in_user(out: Path) -> list[str]:
     return found
 
 
-def test_the_user_model_question_is_asked_for_web_and_recorded(tmp_path: Path) -> None:
+def test_the_user_model_question_is_asked_for_web_and_recorded(
+    tmp_path: Path, shared_render: SharedRender
+) -> None:
     """Asked, so the answer is recorded and an update keeps it (#22); `false`
     by default, which is what an instance from before the question takes at
     its next update. As a `--data` string, the way `/plinth:new-project` passes
@@ -8696,13 +8714,11 @@ def test_the_user_model_question_is_asked_for_web_and_recorded(tmp_path: Path) -
     assert question["when"] == "{{ archetype == 'web' }}"
     assert question["default"] is False
 
-    own = render(tmp_path / "own", archetype="web", custom_user_model=True)
+    own = shared_render(archetype="web", custom_user_model=True)
     assert _answers(own)["custom_user_model"] is True
-    unasked = render(tmp_path / "unasked", archetype="web")
+    unasked = shared_render(archetype="web")
     assert _answers(unasked)["custom_user_model"] is False
-    assert _tree(unasked) == _tree(
-        render(tmp_path / "no", archetype="web", custom_user_model=False)
-    )
+    assert _tree(unasked) == _tree(shared_render(archetype="web", custom_user_model=False))
 
     for word, same in (("true", own), ("false", unasked)):
         by_cli = tmp_path / f"cli-{word}"
@@ -8724,17 +8740,17 @@ def test_the_user_model_question_is_asked_for_web_and_recorded(tmp_path: Path) -
         assert done.returncode == 0, done.stderr
         assert _tree(by_cli) == _tree(same), f"--data custom_user_model={word}"
 
-    backend = render(tmp_path / "backend", archetype="backend")
+    backend = shared_render(archetype="backend")
     assert "custom_user_model" not in _answers(backend)
-    given = render(tmp_path / "given", archetype="backend", custom_user_model=True)
+    given = shared_render(archetype="backend", custom_user_model=True)
     assert _tree(given) == _tree(backend), "the answer changed an archetype that is not asked"
 
 
-def test_a_new_web_project_has_its_own_user_model(tmp_path: Path) -> None:
+def test_a_new_web_project_has_its_own_user_model(shared_render: SharedRender) -> None:
     """`AUTH_USER_MODEL` names a `User(AbstractUser)` in its own app, with its
     first migration and the admin registration, and the note's migration
     follows through `swappable_dependency`."""
-    out = render(tmp_path / "own", archetype="web", custom_user_model=True)
+    out = shared_render(archetype="web", custom_user_model=True)
     package = out / "src" / "probe"
     settings = (package / "settings.py").read_text(encoding="utf-8")
     assert '\nAUTH_USER_MODEL = "accounts.User"\n' in settings
@@ -8755,7 +8771,7 @@ def test_a_new_web_project_has_its_own_user_model(tmp_path: Path) -> None:
     rows = json.loads((out / "tests" / "migration_rows.json").read_text(encoding="utf-8"))
     assert sorted({row["model"] for row in rows}) == ["accounts.user", "auth.group", "notes.note"]
 
-    plain = render(tmp_path / "plain", archetype="web")
+    plain = shared_render(archetype="web")
     assert not (plain / "src" / "probe" / "accounts").exists()
     assert "AUTH_USER_MODEL" not in (plain / "src" / "probe" / "settings.py").read_text(
         encoding="utf-8"
@@ -8779,14 +8795,14 @@ def test_a_new_web_project_has_its_own_user_model(tmp_path: Path) -> None:
 
 
 def test_no_file_of_a_project_with_its_own_user_model_imports_the_built_in_one(
-    tmp_path: Path,
+    shared_render: SharedRender,
 ) -> None:
     """With `AUTH_USER_MODEL` set, `django.contrib.auth.models.User` is a model
     with no table: code that names it fails at the first query. The render
     without the answer still names it, which is what this reads for."""
-    own = render(tmp_path / "own", archetype="web", custom_user_model=True)
+    own = shared_render(archetype="web", custom_user_model=True)
     assert _imports_of_the_built_in_user(own) == []
-    plain = render(tmp_path / "plain", archetype="web")
+    plain = shared_render(archetype="web")
     assert "src/probe/notes/views.py" in _imports_of_the_built_in_user(plain)
 
 
@@ -9022,13 +9038,14 @@ def test_an_update_keeps_a_project_s_own_user_model(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_web_project_with_its_own_user_model_passes_its_own_checks(tmp_path: Path) -> None:
+def test_a_web_project_with_its_own_user_model_passes_its_own_checks(
+    render_copy: RenderCopy,
+) -> None:
     """Its lint, types, tests and build; then what `ci / migrations` and
     `ci / deploy-check` run, on SQLite: no model without a migration, the
     migrations apply to an empty database, `tests/migration_rows.json` loads
     into `accounts.User`, and the deploy check passes with its two silences."""
-    out = render(
-        tmp_path / "own",
+    out = render_copy(
         project_name="my.app",
         archetype="web",
         owner="someone",
@@ -9096,10 +9113,12 @@ def _flat(path: Path) -> str:
 
 
 @pytest.mark.parametrize("host", ["github", "gitlab"])
-def test_a_dashboard_is_a_page_its_test_and_its_data_folder(tmp_path: Path, host: str) -> None:
+def test_a_dashboard_is_a_page_its_test_and_its_data_folder(
+    shared_render: SharedRender, host: str
+) -> None:
     """A Streamlit page and the headless test that runs it; no entry point,
     image, release workflow or Render file, and nothing to deploy by default."""
-    out = render(tmp_path / host, archetype="dashboard", host=host)
+    out = shared_render(archetype="dashboard", host=host)
     page = (out / "src" / "probe" / "app.py").read_text(encoding="utf-8")
     assert "st.dataframe(table)" in page
     assert "st.bar_chart(" in page
@@ -9126,11 +9145,11 @@ def test_a_dashboard_is_a_page_its_test_and_its_data_folder(tmp_path: Path, host
     assert ".streamlit/secrets.toml" in (out / ".gitignore").read_text(encoding="utf-8")
 
 
-def test_a_dashboards_data_stays_out_of_git(tmp_path: Path) -> None:
+def test_a_dashboards_data_stays_out_of_git(shared_render: SharedRender) -> None:
     """The folder data-ml has: only its README and `.gitignore` are kept, and
     the README asks each file's source, licence, date and personal
     information. The sample the page reads is made in code."""
-    out = render(tmp_path, archetype="dashboard")
+    out = shared_render(archetype="dashboard")
     assert (out / "data" / ".gitignore").read_text(encoding="utf-8").splitlines()[-3:] == [
         "*",
         "!.gitignore",
@@ -9151,11 +9170,11 @@ def test_a_dashboards_data_stays_out_of_git(tmp_path: Path) -> None:
 
 
 def test_a_dashboard_on_render_says_what_it_costs_and_that_it_has_no_login(
-    tmp_path: Path,
+    shared_render: SharedRender,
 ) -> None:
     """With Render, the Blueprint for one web service that deploys after the
     checks pass, and the README's cost and warning; on the computer, neither."""
-    online = render(tmp_path / "render", archetype="dashboard", hosting="render")
+    online = shared_render(archetype="dashboard", hosting="render")
     blueprint = yaml.safe_load((online / "render.yaml").read_text(encoding="utf-8"))
     assert set(blueprint) == {"services"}, "a dashboard has no database"
     (service,) = blueprint["services"]
@@ -9181,7 +9200,7 @@ def test_a_dashboard_on_render_says_what_it_costs_and_that_it_has_no_login(
         encoding="utf-8"
     )
 
-    local = render(tmp_path / "local", archetype="dashboard")
+    local = shared_render(archetype="dashboard")
     assert not (local / "render.yaml").exists()
     readme = _flat(local / "README.md")
     assert RENDER_COST not in readme
@@ -9191,8 +9210,10 @@ def test_a_dashboard_on_render_says_what_it_costs_and_that_it_has_no_login(
 
 
 @pytest.mark.parametrize("hosting", ["local", "render"])
-def test_a_dashboards_readme_names_streamlit_community_cloud(tmp_path: Path, hosting: str) -> None:
-    readme = _flat(render(tmp_path, archetype="dashboard", hosting=hosting) / "README.md")
+def test_a_dashboards_readme_names_streamlit_community_cloud(
+    shared_render: SharedRender, hosting: str
+) -> None:
+    readme = _flat(shared_render(archetype="dashboard", hosting=hosting) / "README.md")
     for phrase in COMMUNITY_CLOUD:
         assert phrase in readme, phrase
     assert "uv run streamlit run src/probe/app.py" in readme
@@ -9215,9 +9236,9 @@ def test_where_it_runs_refuses_another_archetypes_answer(
     assert refused in (_refusal(tmp_path, project_name="probe", **answers) or "")
 
 
-def test_a_web_app_still_defaults_to_render(tmp_path: Path) -> None:
+def test_a_web_app_still_defaults_to_render(shared_render: SharedRender) -> None:
     """The dashboard's default is its own; a web app's is as it was."""
-    assert _answers(render(tmp_path, archetype="web"))["hosting"] == "render"
+    assert _answers(shared_render(archetype="web"))["hosting"] == "render"
 
 
 #: The section a project's own rules go in (coolbress/plinth-template#358): the
@@ -9231,9 +9252,9 @@ THIS_PROJECT = (
 
 @pytest.mark.parametrize("answers", _every_agents_md_render(), ids=lambda a: "-".join(a.values()))
 def test_every_agents_md_ends_with_the_section_the_template_never_changes(
-    tmp_path: Path, answers: dict[str, str]
+    shared_render: SharedRender, answers: dict[str, str]
 ) -> None:
-    text = (render(tmp_path, **answers) / "AGENTS.md").read_text(encoding="utf-8")
+    text = (shared_render(**answers) / "AGENTS.md").read_text(encoding="utf-8")
     assert text.endswith(THIS_PROJECT), text[-300:]
     assert text.count("\n## This project\n") == 1
 
@@ -9360,10 +9381,10 @@ def test_the_schedule_question_is_asked_of_a_cli_only_and_is_off_by_default() ->
 #: `data/` folder and one with its own.
 @pytest.mark.parametrize("archetype", ["library", "dashboard"])
 def test_no_other_archetype_gets_the_schedule_even_when_asked_for_it(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """Not asked, not recorded, and its files left out whatever `--data` says."""
-    out = render(tmp_path, archetype=archetype, scheduled_run=True)
+    out = shared_render(archetype=archetype, scheduled_run=True)
     assert "scheduled_run" not in _answers(out)
     for name in SCHEDULE_FILES:
         assert not (out / name).exists(), name
@@ -9371,19 +9392,19 @@ def test_no_other_archetype_gets_the_schedule_even_when_asked_for_it(
 
 
 def test_a_cli_without_the_schedule_renders_what_it_did_before_the_question(
-    tmp_path: Path,
+    shared_render: SharedRender,
 ) -> None:
-    unasked = render(tmp_path / "unasked")
-    off = render(tmp_path / "off", scheduled_run=False)
+    unasked = shared_render()
+    off = shared_render(scheduled_run=False)
     assert _tree(unasked) == _tree(off)
     assert _answers(off)["scheduled_run"] is False
     for name in (*SCHEDULE_FILES, "data"):
         assert not (off / name).exists(), name
 
 
-@pytest.fixture(scope="module")
-def scheduled(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return render(tmp_path_factory.mktemp("scheduled"), scheduled_run=True)
+@pytest.fixture
+def scheduled(shared_render: SharedRender) -> Path:
+    return shared_render(scheduled_run=True)
 
 
 def test_a_scheduled_cli_has_its_workflow_test_data_folder_and_readme(scheduled: Path) -> None:
@@ -9420,10 +9441,10 @@ def test_a_scheduled_cli_has_its_workflow_test_data_folder_and_readme(scheduled:
 
 
 def test_a_scheduled_cli_keeps_its_data_out_of_git_as_data_ml_does(
-    tmp_path: Path, scheduled: Path
+    shared_render: SharedRender, scheduled: Path
 ) -> None:
     on = scheduled
-    model = render(tmp_path / "model", archetype="data-ml")
+    model = shared_render(archetype="data-ml")
     assert (on / "data" / ".gitignore").read_bytes() == (model / "data" / ".gitignore").read_bytes()
     assert sorted(p.name for p in (on / "data").iterdir()) == [".gitignore", "README.md"]
 
@@ -9442,8 +9463,10 @@ def test_the_schedule_is_refused_where_it_was_not_tried_or_would_collide(
     assert refused in (_refusal(tmp_path, **given) or "")
 
 
-def test_a_project_named_scheduled_run_renders_without_the_schedule(tmp_path: Path) -> None:
-    out = render(tmp_path, project_name="scheduled-run")
+def test_a_project_named_scheduled_run_renders_without_the_schedule(
+    shared_render: SharedRender,
+) -> None:
+    out = shared_render(project_name="scheduled-run")
     assert "def test_" in (out / "tests" / "test_scheduled_run.py").read_text(encoding="utf-8")
     assert not (out / SCHEDULE_FILES[0]).exists()
 
@@ -9594,10 +9617,10 @@ def test_the_claude_question_is_asked_of_three_archetypes_and_is_off_by_default(
 
 @pytest.mark.parametrize("archetype", ["library", "data-ml", "web"])
 def test_no_other_archetype_calls_claude_even_when_asked_for_it(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
     """Not asked, not recorded, and nothing of it rendered whatever `--data` says."""
-    out = render(tmp_path, archetype=archetype, calls_claude=True)
+    out = shared_render(archetype=archetype, calls_claude=True)
     assert "calls_claude" not in _answers(out)
     for name in CLAUDE_FILES:
         assert not (out / name).exists(), name
@@ -9613,10 +9636,10 @@ def test_no_other_archetype_calls_claude_even_when_asked_for_it(
 
 @pytest.mark.parametrize("archetype", CALLS_CLAUDE)
 def test_without_the_answer_a_project_renders_what_it_did_before_the_question(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
-    unasked = render(tmp_path / "unasked", archetype=archetype)
-    off = render(tmp_path / "off", archetype=archetype, calls_claude=False)
+    unasked = shared_render(archetype=archetype)
+    off = shared_render(archetype=archetype, calls_claude=False)
     assert _tree(unasked) == _tree(off)
     assert _answers(off)["calls_claude"] is False
     for name in ("tests/conftest.py", *CLAUDE_FILES):
@@ -9625,9 +9648,9 @@ def test_without_the_answer_a_project_renders_what_it_did_before_the_question(
 
 @pytest.mark.parametrize("archetype", CALLS_CLAUDE)
 def test_a_project_that_calls_claude_has_the_sdk_its_guard_and_its_key(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
-    out = render(tmp_path, archetype=archetype, calls_claude=True)
+    out = shared_render(archetype=archetype, calls_claude=True)
     assert '"anthropic>=' in (out / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "anthropic"' in (out / "uv.lock").read_text(encoding="utf-8")
     conftest = (out / "tests" / "conftest.py").read_text(encoding="utf-8")
@@ -9641,9 +9664,9 @@ def test_a_project_that_calls_claude_has_the_sdk_its_guard_and_its_key(
 
 @pytest.mark.parametrize("archetype", CALLS_CLAUDE)
 def test_a_project_that_calls_claude_has_its_module_prompt_test_readme_and_how_to(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
-    out = render(tmp_path, archetype=archetype, calls_claude=True)
+    out = shared_render(archetype=archetype, calls_claude=True)
     for name in CLAUDE_FILES:
         assert (out / name).is_file(), name
     module = (out / "src" / "probe" / "claude.py").read_text(encoding="utf-8")
@@ -9658,13 +9681,13 @@ def test_a_project_that_calls_claude_has_its_module_prompt_test_readme_and_how_t
     assert "use-another-model-provider.md" in readme
 
 
-def test_the_key_goes_to_the_place_the_project_runs(tmp_path: Path) -> None:
+def test_the_key_goes_to_the_place_the_project_runs(shared_render: SharedRender) -> None:
     """A dashboard on Render: `render.yaml` names the key for Render to ask; a
     scheduled `cli`: the workflow reads it from a repository secret."""
-    page = render(tmp_path / "page", archetype="dashboard", hosting="render", calls_claude=True)
+    page = shared_render(archetype="dashboard", hosting="render", calls_claude=True)
     (service,) = yaml.safe_load((page / "render.yaml").read_text(encoding="utf-8"))["services"]
     assert service["envVars"] == [{"key": "ANTHROPIC_API_KEY", "sync": False}]
-    cli = render(tmp_path / "cli", scheduled_run=True, calls_claude=True)
+    cli = shared_render(scheduled_run=True, calls_claude=True)
     workflow = yaml.safe_load((cli / SCHEDULE_FILES[0]).read_text(encoding="utf-8"))
     (job,) = workflow["jobs"].values()
     (step,) = [s for s in job["steps"] if s.get("name") == "Run the command"]
@@ -9690,12 +9713,12 @@ def test_calling_claude_is_refused_where_it_was_not_tried_or_would_collide(
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("archetype", CALLS_CLAUDE)
 def test_a_project_that_calls_claude_passes_its_own_checks_with_no_key(
-    tmp_path: Path, archetype: str
+    render_copy: RenderCopy, archetype: str
 ) -> None:
     """CI has no `ANTHROPIC_API_KEY`; with one in the environment the tests still
     never see it."""
-    out = render(
-        tmp_path, project_name="my.app", archetype=archetype, owner="someone", calls_claude=True
+    out = render_copy(
+        project_name="my.app", archetype=archetype, owner="someone", calls_claude=True
     )
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     for step in OWN_CHECKS:
@@ -9724,8 +9747,8 @@ REAL_CLIENTS = {
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("name", sorted(REAL_CLIENTS))
-def test_a_test_that_makes_a_real_client_fails(tmp_path: Path, name: str) -> None:
-    out = render(tmp_path, calls_claude=True)
+def test_a_test_that_makes_a_real_client_fails(render_copy: RenderCopy, name: str) -> None:
+    out = render_copy(calls_claude=True)
     (out / "tests" / "test_forgot.py").write_text(
         "import pytest\n\nimport anthropic\n\n\n"
         "def test_forgot(monkeypatch: pytest.MonkeyPatch) -> None:\n"
@@ -9770,9 +9793,9 @@ CLAUDE_BREAKS = {
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("name", sorted(CLAUDE_BREAKS))
 def test_the_projects_own_tests_catch_a_break_of_the_claude_rules(
-    tmp_path: Path, name: str
+    render_copy: RenderCopy, name: str
 ) -> None:
-    out = render(tmp_path, calls_claude=True)
+    out = render_copy(calls_claude=True)
     path, text, expected = CLAUDE_BREAKS[name]
     module = (out / "src" / "probe" / "claude.py").read_text(encoding="utf-8")
     model = re.search(r'MODEL = "([^"]+)"', module)
@@ -9925,9 +9948,9 @@ def test_the_worker_question_is_asked_of_a_backend_only_and_is_off_by_default() 
 
 @pytest.mark.parametrize("archetype", ["cli", "library", "data-ml", "web", "dashboard"])
 def test_no_other_archetype_gets_the_worker_even_when_asked_for_it(
-    tmp_path: Path, archetype: str
+    shared_render: SharedRender, archetype: str
 ) -> None:
-    out = render(tmp_path, archetype=archetype, render_worker=True)
+    out = shared_render(archetype=archetype, render_worker=True)
     assert "render_worker" not in _answers(out)
     for name in WORKER_FILES:
         assert not (out / name).exists(), name
@@ -9939,18 +9962,18 @@ def test_no_other_archetype_gets_the_worker_even_when_asked_for_it(
 
 
 def test_without_the_answer_a_backend_renders_what_it_did_before_the_question(
-    tmp_path: Path,
+    shared_render: SharedRender,
 ) -> None:
-    unasked = render(tmp_path / "unasked", archetype="backend")
-    off = render(tmp_path / "off", archetype="backend", render_worker=False)
+    unasked = shared_render(archetype="backend")
+    off = shared_render(archetype="backend", render_worker=False)
     assert _tree(unasked) == _tree(off)
     assert _answers(off)["render_worker"] is False
     for name in WORKER_FILES:
         assert not (off / name).exists(), name
 
 
-def test_a_worker_has_its_entry_point_its_test_and_its_token(tmp_path: Path) -> None:
-    out = render(tmp_path, archetype="backend", render_worker=True)
+def test_a_worker_has_its_entry_point_its_test_and_its_token(shared_render: SharedRender) -> None:
+    out = shared_render(archetype="backend", render_worker=True)
     assert all((out / name).is_file() for name in WORKER_FILES)
     assert 'os.environ.get("BOT_TOKEN")' in (out / WORKER_FILES[0]).read_text(encoding="utf-8")
     env = (out / ".env.example").read_text(encoding="utf-8")
@@ -9958,8 +9981,10 @@ def test_a_worker_has_its_entry_point_its_test_and_its_token(tmp_path: Path) -> 
     assert "never into a chat" in " ".join(env.split())
 
 
-def test_a_worker_has_one_render_worker_its_token_a_secret_and_its_readme(tmp_path: Path) -> None:
-    out = render(tmp_path, archetype="backend", render_worker=True)
+def test_a_worker_has_one_render_worker_its_token_a_secret_and_its_readme(
+    shared_render: SharedRender,
+) -> None:
+    out = shared_render(archetype="backend", render_worker=True)
     (service,) = yaml.safe_load((out / "render.yaml").read_text(encoding="utf-8"))["services"]
     assert service["type"] == "worker"
     assert service["runtime"] == "docker"
@@ -9975,7 +10000,7 @@ def test_a_worker_has_one_render_worker_its_token_a_secret_and_its_readme(tmp_pa
         *PRIVACY_LINES,
     ):
         assert line in readme, line
-    both = render(tmp_path / "both", archetype="backend", render_worker=True, calls_claude=True)
+    both = shared_render(archetype="backend", render_worker=True, calls_claude=True)
     (service,) = yaml.safe_load((both / "render.yaml").read_text(encoding="utf-8"))["services"]
     assert [v["key"] for v in service["envVars"]] == ["BOT_TOKEN", "ANTHROPIC_API_KEY"]
     assert "on Render, the worker's Environment (`render.yaml` names the key" in _flat(
@@ -9983,8 +10008,10 @@ def test_a_worker_has_one_render_worker_its_token_a_secret_and_its_readme(tmp_pa
     )
 
 
-def test_a_worker_has_a_page_per_platform_linked_from_its_readme(tmp_path: Path) -> None:
-    out = render(tmp_path, archetype="backend", render_worker=True)
+def test_a_worker_has_a_page_per_platform_linked_from_its_readme(
+    shared_render: SharedRender,
+) -> None:
+    out = shared_render(archetype="backend", render_worker=True)
     readme = _flat(out / "README.md")
     for name, lines in HOWTO_LINES.items():
         page = _flat(out / name)
@@ -10011,9 +10038,9 @@ def test_a_worker_is_refused_where_it_was_not_tried_or_would_collide(
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
-def test_a_worker_passes_its_own_checks_with_no_token(tmp_path: Path) -> None:
-    out = render(
-        tmp_path, project_name="my.app", archetype="backend", owner="someone", render_worker=True
+def test_a_worker_passes_its_own_checks_with_no_token(render_copy: RenderCopy) -> None:
+    out = render_copy(
+        project_name="my.app", archetype="backend", owner="someone", render_worker=True
     )
     env = {k: v for k, v in os.environ.items() if k != "BOT_TOKEN"}
     for step in OWN_CHECKS:
@@ -10047,9 +10074,9 @@ WORKER_BREAKS = {
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")
 @pytest.mark.parametrize("name", sorted(WORKER_BREAKS))
 def test_the_projects_own_tests_catch_a_break_of_the_worker_rules(
-    tmp_path: Path, name: str
+    render_copy: RenderCopy, name: str
 ) -> None:
-    out = render(tmp_path, archetype="backend", render_worker=True)
+    out = render_copy(archetype="backend", render_worker=True)
     marker, line, expected = WORKER_BREAKS[name]
     bot = out / "src" / "probe" / "bot.py"
     body = bot.read_text(encoding="utf-8")
