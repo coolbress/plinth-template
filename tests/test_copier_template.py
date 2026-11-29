@@ -6552,7 +6552,7 @@ def test_a_returning_session_finds_what_is_still_owed(
         "the current branch",
         "uncommitted changes",
         "`git log --oneline -10` and the last squash commit's body",
-        "Memory and what is still owed: "
+        "Records, not memory alone: "
         "[issue-tracker.md](docs/agents/issue-tracker.md#what-a-record-has-to-carry)",
     ):
         assert must in line[0], f"the Coming back line lacks: {must}"
