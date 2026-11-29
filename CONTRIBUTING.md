@@ -170,7 +170,8 @@ grace of 7 days, and on a failure opens, or comments on, one issue titled
 `Base-image watch: …`. The issue names each finding and the day new projects
 start failing on it. The fix is a raised digest in `template/Dockerfile.jinja`
 (Dependabot's `docker` pull request, or by hand), a template release, and
-plinth's pin raise. Close the issue once a run passes.
+plinth's pin raise. The first run that passes writes a `## Outcome` into the
+issue's body and closes it; the issue is not closed by hand.
 
 ## What a change must keep true
 

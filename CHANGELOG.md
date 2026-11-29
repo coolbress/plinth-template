@@ -69,6 +69,14 @@ means `copier update` on an instance needs hands.
   it on `copier update`. `AGENTS.md` changes, so plinth's pin raise owes an
   eval suite run.
 
+- **The base-image watch ends its own issue: a run that passes writes a
+  `## Outcome` into the open watch issue's body and closes it as completed**
+  (#354). The Outcome names the day, the passing run and the template tag it
+  rendered. Until now a maintainer closed the issue by hand and the ending
+  lived in a comment. Only a pass closes it: a run that fails for any reason
+  comments, as before, and with no watch issue open a pass changes nothing.
+  This repository's workflow only; nothing reaches an instance.
+
 ## [1.53.0] - 2026-11-28
 
 **Two new questions, both off by default: `calls_claude`, which lets a `cli`, `dashboard` or `backend` call Claude through one module with a fake-client test and the README on the key, and `scheduled_run`, which runs a `cli` on GitHub on a schedule with its results as the run's artifact; a `backend`'s publish page says where its image can run and what that costs.** Both questions are GitHub only, and an existing project gets each one's answer as `false` in `.copier-answers.yml` and no other file from them, so `copier update` needs no hands (coolbress/plinth#1071, coolbress/plinth#1070, #362). The 1.52.0 entry on `## This project` gains what a project with its own such section does on a conflict (#358). No job or check changes, and no action is added: `schedule.yml` uses the `actions/checkout` and `actions/upload-artifact` commits `release.yml` already pins, so the Actions allowlist is unchanged. `AGENTS.md`, `CLAUDE.md` and `.claude/` do not change, so plinth's pin raise to this release owes no eval suite run. `plinth_sha`'s default moves from 50a45c3 (v2.45.0) to 5e0eac6 (v2.46.0), plinth's latest release, which this repository's own workflows call since #374, and `plinth_gitlab_integrity`'s default moves with it.
