@@ -1,4 +1,4 @@
-"""The measurement #309 made reads `vm_stat` the way the kernel counts it."""
+"""The measurement #309 made reads `vm_stat` as #309 defines N/(N+C)."""
 
 from __future__ import annotations
 

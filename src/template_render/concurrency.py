@@ -14,7 +14,8 @@ samples what macOS says about memory: the pressure level
 (`kern.memorystatus_vm_pressure_level`: 1 normal, 2 warning, 4 critical),
 N/(N+C) from `vm_stat` (N: free, active, inactive and speculative pages; C:
 pages the compressor occupies) and swap-ins per second; every second, the
-memory of each xdist worker.
+memory of each xdist worker, found by execnet's bootstrap line, so another
+session's xdist workers running then would be counted too.
 
 What it measures is this machine at that moment: other sessions' memory is in
 every sample. It writes the numbers; reading them is the pull request's. A
@@ -93,19 +94,22 @@ class Sampler:
 
     def _run(self) -> None:
         _, _, last = _memory()
-        began = time.monotonic()
+        began = then = time.monotonic()
         while not self._stop.is_set():
             ratio, level, swapins = _memory()
+            now = time.monotonic()
+            # Over the time since the last sample, which the `ps` reads
+            # stretch past 5 s; the label is what runs at this sample.
             self.samples.append(
                 {
-                    "t": round(time.monotonic() - began, 1),
+                    "t": round(now - began, 1),
                     "label": self.label,
                     "ratio": round(ratio, 3),
                     "level": level,
-                    "swapins_per_s": round((swapins - last) / 5, 1),
+                    "swapins_per_s": round((swapins - last) / max(now - then, 0.1), 1),
                 }
             )
-            last = swapins
+            last, then = swapins, now
             for _ in range(5):
                 self._workers()
                 if self._stop.wait(1):
