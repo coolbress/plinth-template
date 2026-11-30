@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   third-party:
-    uses: coolbress/plinth/.github/workflows/pr-review.yml@5e0eac67113f69c49ed042776971464d18ee927e # v2.46.0
+    uses: coolbress/plinth/.github/workflows/pr-review.yml@4b701c65b73c0b29b82649596c5e4ec47ca1bf74 # v2.47.0
     secrets:
       # A fine-grained token of the repository owner's, this repository only,
       # with an expiry and Pull requests: Read and write, for the summons the

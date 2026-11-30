@@ -43,7 +43,7 @@ permissions:
 
 jobs:
   ci:
-    uses: coolbress/plinth/.github/workflows/python-ci.yml@5e0eac67113f69c49ed042776971464d18ee927e # v2.46.0
+    uses: coolbress/plinth/.github/workflows/python-ci.yml@4b701c65b73c0b29b82649596c5e4ec47ca1bf74 # v2.47.0
     # A called workflow cannot widen what its caller grants: the label check
     # in `ci / floor-check` needs `issues: read`. `ci / diff-size` reads the
     # reviews and re-runs a red run after an approval (plinth #586); from
