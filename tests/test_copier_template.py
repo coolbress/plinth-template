@@ -4699,6 +4699,119 @@ def test_agents_md_says_what_the_force_push_deny_cannot_stop(
     assert re.search(rf"{branch}[^.]*never[^.]*force push", agents), agents
 
 
+# Each spelling, and whether the rendered ask list makes it prompt
+# (plinth-template#391). The rules read text: the misses below are named in
+# permissions.md, and `git restore --staged` asks because a rule cannot tell
+# it from `git restore <path>` (decided on #391).
+ASK_SPELLINGS = [
+    ("git reset --hard", True),
+    ("git reset --hard origin/main", True),
+    ("git reset origin/main --hard", True),
+    ("git -C d reset --hard", True),
+    ("git -c a.b=c reset --hard HEAD", True),
+    ("git clean -f", True),
+    ("git clean -fd", True),
+    ("git clean -fdx", True),
+    ("git clean -x -f", True),
+    ("git -C d clean -fd", True),
+    ("git -C d clean", True),
+    ("git checkout -- a.py", True),
+    ("git checkout HEAD -- a.py", True),
+    ("git checkout .", True),
+    ("git checkout HEAD .", True),
+    ("git -C d checkout -- a.py", True),
+    ("git -C d checkout .", True),
+    ("git restore a.py", True),
+    ("git restore .", True),
+    ("git restore --worktree --staged a.py", True),
+    ("git restore --source=HEAD~1 a.py", True),
+    ("git -C d restore a.py", True),
+    ("git restore --staged a.py", True),
+    ("git stash drop", True),
+    ("git stash drop stash@{1}", True),
+    ("git stash clear", True),
+    ("git -C d stash drop", True),
+    ("git -C d stash clear", True),
+    ("git worktree remove w", True),
+    ("git -C d worktree remove w", True),
+    ("git fetch origin && git reset --hard origin/main", True),
+    ("git status; git checkout -- a.py", True),
+    # What stays without a prompt.
+    ("git reset --soft HEAD~1", False),
+    ("git reset HEAD a.py", False),
+    ("git checkout main", False),
+    ("git checkout -b feat/x", False),
+    ("git switch -c feat/x", False),
+    ("git stash", False),
+    ("git stash pop", False),
+    ("git stash list", False),
+    ("git worktree list", False),
+    ("git status --porcelain --ignored", False),
+    # What the rules miss, named in permissions.md.
+    ("env git reset --hard", False),
+    ("/usr/bin/git restore a.py", False),
+    ("sh -c 'git clean -fd'", False),
+    ("git checkout -f main", False),
+]
+
+
+@pytest.mark.parametrize("host", ["github", "gitlab"])
+def test_settings_ask_before_discarding_uncommitted_work(
+    shared_render: SharedRender, host: str
+) -> None:
+    """In auto mode a command no rule matches goes to the classifier, with no
+    prompt: a worker tried `git reset --hard` and nothing in the repository
+    said what stopped it (coolbress/plinth#799 F50). An ask rule prompts in
+    every mode, so the commands that discard uncommitted work are asked in
+    their spellings (plinth-template#391)."""
+    permissions = _settings(shared_render(host=host))["permissions"]
+    assert isinstance(permissions, dict)
+    ask = permissions["ask"]
+    wrong = [(cmd, want) for cmd, want in ASK_SPELLINGS if _denied(cmd, ask) != want]
+    assert wrong == [], f"(spelling, should ask) the rules get wrong: {wrong}"
+    tool = "glab" if host == "gitlab" else "gh"
+    assert _denied(f"{tool} issue create --title t --body b", ask)
+    for left in (
+        "pr create",
+        "pr edit 1",
+        "pr comment 1",
+        "issue edit 1",
+        "issue comment 1",
+        "mr create",
+    ):
+        assert not _denied(f"{tool} {left}", ask), f"{tool} {left} asks; #391 left it out"
+    assert not set(ask) & set(permissions["deny"]), "a rule both asks and denies"
+
+
+@pytest.mark.parametrize("host", ["github", "gitlab"])
+def test_permissions_md_names_every_ask_rule(shared_render: SharedRender, host: str) -> None:
+    """Each command `permissions.ask` holds has a row in permissions.md that
+    says why, and the page says what the list does not catch and how a person
+    sees it work (plinth-template#391)."""
+    out = shared_render(host=host)
+    permissions = _settings(out)["permissions"]
+    assert isinstance(permissions, dict)
+    page = (out / ".claude" / "permissions.md").read_text(encoding="utf-8")
+    heading = "## Asks in every mode: `permissions.ask`"
+    assert heading in page
+    section = page.split(heading, 1)[1].split("\n## ", 1)[0]
+    rows = " ".join(line.split("|")[1] for line in section.splitlines() if line.startswith("| `"))
+    for rule in permissions["ask"]:
+        body = rule[len("Bash(") : -1].removesuffix(":*").removesuffix("*").rstrip()
+        command = re.sub(r"^git \* ", "git ", body).split(" *")[0].rstrip()
+        assert f"`{command}" in rows, f"{rule} asks and permissions.md has no row for {command!r}"
+    flat = " ".join(section.split())
+    tool = "glab" if host == "gitlab" else "gh"
+    assert f"`{tool} issue create --help`" in flat
+    for words in (
+        "not a guarantee",
+        "`env git reset --hard`",
+        "`git restore --staged <path>`",
+        "shows most often",
+    ):
+        assert words in flat, f"permissions.md's ask section does not say {words}"
+
+
 @pytest.mark.parametrize("host", ["github", "gitlab"])
 def test_settings_allow_uv_only_as_the_documents_spell_it(
     shared_render: SharedRender, host: str
@@ -4840,6 +4953,7 @@ def test_every_command_the_documents_name_is_allowed_or_asks_on_purpose(
     assert isinstance(permissions, dict)
     allow = _bash_rules(permissions["allow"])
     deny = _bash_rules(permissions["deny"])
+    ask_rules = [r for r in permissions["ask"] if r.startswith("Bash(")]
     asks = _asks_on_purpose(out)
     assert asks, "permissions.md lists no command"
     told: dict[str, list[str]] = {}
@@ -4856,6 +4970,7 @@ def test_every_command_the_documents_name_is_allowed_or_asks_on_purpose(
             ok = (
                 _matches(command, *allow)
                 or _matches(command, *deny)
+                or any(_documented_match(r, command) for r in ask_rules)
                 or _matches(command, set(), asks)
             )
             assert ok, (
@@ -9856,8 +9971,12 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: What #372 changes for every project since the last two releases: the
 #: "Coming back" and "A look back" bullets in `AGENTS.md` (and `CLAUDE.md`,
 #: its link) and the memory rule moved to `issue-tracker.md`; and the
-#: "Not sure yet" line in `triage-labels.md` (coolbress/plinth#1389).
+#: "Not sure yet" line in `triage-labels.md` (coolbress/plinth#1389); and the
+#: ask list in `.claude/settings.json`, with its section in `permissions.md`
+#: (#391).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
+    ".claude/permissions.md",
+    ".claude/settings.json",
     "AGENTS.md",
     "CLAUDE.md",
     "docs/agents/issue-tracker.md",

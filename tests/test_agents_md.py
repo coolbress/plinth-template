@@ -237,8 +237,8 @@ def test_agents_md_points_at_the_issue_form_and_the_deny_page(
 # `template/.claude/settings.json.jinja` at b32e488. #352 moved text and changed
 # no rule; a change to what is allowed or denied updates this on purpose.
 # coolbress/plinth#1069 denied the Render CLI and `~/.render` to a dashboard
-# on Render too, as to a web app.
-_SETTINGS_SHA256 = "5be4679ac63605f73cf297e7216e1f33f317b594708ac1ea009b27da317ef662"
+# on Render too, as to a web app. plinth-template#391 added `permissions.ask`.
+_SETTINGS_SHA256 = "4bb4dec014973dc26008972d0841d952c2f6efc9df600cf56cc7cf060c679d97"
 
 
 def test_settings_json_is_the_one_352_started_from() -> None:
