@@ -9855,8 +9855,14 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 #: What #372 changes for every project since the last two releases: the
 #: "Coming back" and "A look back" bullets in `AGENTS.md` (and `CLAUDE.md`,
-#: its link) and the memory rule moved to `issue-tracker.md`.
-AGENTS_CHANGED_SINCE: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md", "docs/agents/issue-tracker.md")
+#: its link) and the memory rule moved to `issue-tracker.md`; and the
+#: "Not sure yet" line in `triage-labels.md` (coolbress/plinth#1389).
+AGENTS_CHANGED_SINCE: tuple[str, ...] = (
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/agents/issue-tracker.md",
+    "docs/agents/triage-labels.md",
+)
 
 #: The other questions this tree asks that `BEFORE_CALLS_CLAUDE` did not.
 ASKED_SINCE = {"cli": ["scheduled_run: false"], "backend": ["render_worker: false"]}
