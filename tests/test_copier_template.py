@@ -4708,7 +4708,6 @@ ASK_SPELLINGS = [
     ("git reset --hard origin/main", True),
     ("git reset origin/main --hard", True),
     ("git -C d reset --hard", True),
-    ("git -c a.b=c reset --hard HEAD", True),
     ("git clean -f", True),
     ("git clean -fd", True),
     ("git clean -fdx", True),
@@ -4752,6 +4751,13 @@ ASK_SPELLINGS = [
     ("/usr/bin/git restore a.py", False),
     ("sh -c 'git clean -fd'", False),
     ("git checkout -f main", False),
+    ("git -c a.b=c reset --hard HEAD", False),
+    ("git checkout a.py", False),
+    # A commit message is not a command (the review of #391).
+    ('git commit -m "chore: clean up the README"', False),
+    ('git add -A && git commit -m "fix: restore the default"', False),
+    ('git commit -m "never git reset --hard here"', False),
+    ("git log --oneline -- clean", False),
 ]
 
 
@@ -4797,8 +4803,8 @@ def test_permissions_md_names_every_ask_rule(shared_render: SharedRender, host: 
     section = page.split(heading, 1)[1].split("\n## ", 1)[0]
     rows = " ".join(line.split("|")[1] for line in section.splitlines() if line.startswith("| `"))
     for rule in permissions["ask"]:
-        body = rule[len("Bash(") : -1].removesuffix(":*").removesuffix("*").rstrip()
-        command = re.sub(r"^git \* ", "git ", body).split(" *")[0].rstrip()
+        body = rule[len("Bash(") : -1].removesuffix(":*")
+        command = " ".join(body.replace("git -C * ", "git ").replace("*", " ").split())
         assert f"`{command}" in rows, f"{rule} asks and permissions.md has no row for {command!r}"
     flat = " ".join(section.split())
     tool = "glab" if host == "gitlab" else "gh"
