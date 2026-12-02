@@ -10,9 +10,23 @@ means `copier update` on an instance needs hands.
 
 - `.claude/permissions.md`
 - `.claude/settings.json`
+- `.github/ISSUE_TEMPLATE/task.yml`
+- `.gitlab/issue_templates/Task.md`
+- `README.md`
 - `conftest.py`
+- `docs/agents/issue-tracker.md`
 - `docs/agents/triage-labels.md`
+- `docs/how-to/keep-this-project-current.md`
+- `docs/how-to/publish-a-release.md`
 - `pyproject.toml`
+
+### Changed
+
+- **The rendered documents carry no counts or examples taken from one machine,
+  project or country** (#393): `.claude/permissions.md`, the issue tracker
+  page, the ticket-id example in both task templates, the README's data-rules
+  line, the release page's own-tags example and the test-timeout example. The
+  wording changed and nothing a project runs: `copier update` needs no hands.
 
 ### Added
 
