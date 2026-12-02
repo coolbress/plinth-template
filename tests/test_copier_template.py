@@ -6751,9 +6751,9 @@ def test_the_old_shape_is_gone(rendered: Path, backend: Path) -> None:
     """Removed on review: the session hook, the logging module and its test, and
     the policy tests that `ci / floor-check` now runs. What stays in the app's
     tests is a package smoke test and tree hygiene."""
-    common = ["test_entry_point.py", "test_probe.py", "test_tree_hygiene.py"]
+    common = ["per_run_temp.py", "test_entry_point.py", "test_probe.py", "test_tree_hygiene.py"]
     # A cli also tests its command installed from the built wheel (coolbress/plinth#749).
-    for out, expected in ((rendered, ["test_built_wheel.py", *common]), (backend, common)):
+    for out, expected in ((rendered, sorted(["test_built_wheel.py", *common])), (backend, common)):
         names = sorted(p.name for p in (out / "tests").glob("*.py"))
         assert names == expected, names
         assert not (out / "src" / "probe" / "_logging.py").exists()
@@ -7496,9 +7496,12 @@ def test_an_xfail_test_that_passes_fails_the_run(
     pyproject = (out / "pyproject.toml").read_text(encoding="utf-8")
     ini = tomllib.loads(pyproject)["tool"]["pytest"]["ini_options"]
     assert ini["xfail_strict"] is True
-    assert ini["addopts"] == ["--strict-markers", "--strict-config"]
+    # `-p per_run_temp` loads the per-run temporary folder from `tests/` (#395).
+    assert ini["addopts"] == ["--strict-markers", "--strict-config", "-p", "per_run_temp"]
+    assert ini["pythonpath"] == ["tests"]
     probe = tmp_path / f"probe-{archetype}"
     (probe / "tests").mkdir(parents=True)
+    shutil.copy(out / "tests" / "per_run_temp.py", probe / "tests" / "per_run_temp.py")
     section = "[tool.pytest.ini_options]\n" + pyproject.split("[tool.pytest.ini_options]\n", 1)[1]
     section = section.split("\n[", 1)[0]
     section = re.sub(r"^DJANGO_SETTINGS_MODULE = .*\n", "", section, flags=re.MULTILINE)
@@ -9636,7 +9639,7 @@ SCHEDULE_PATHS = ("README.md", "data/", ".github/workflows/", "tests/")
 #: Questions added after this one, which the same update records for a `cli`
 #: with their defaults (coolbress/plinth#1071).
 ASKED_AFTER_THE_SCHEDULE = ("calls_claude: false",)
-CHANGED_SINCE: tuple[str, ...] = ()
+CHANGED_SINCE: tuple[str, ...] = ("tests/per_run_temp.py",)
 
 
 def _touched(tree: dict[str, bytes]) -> dict[str, bytes]:
