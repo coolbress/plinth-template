@@ -10006,14 +10006,20 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: its link) and the memory rule moved to `issue-tracker.md`; and the
 #: "Not sure yet" line in `triage-labels.md` (coolbress/plinth#1389); and the
 #: ask list in `.claude/settings.json`, with its section in `permissions.md`
-#: (#391).
+#: (#391); and the wording that names no one machine, project or country
+#: (#393).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
+    ".github/ISSUE_TEMPLATE/task.yml",
+    ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
     "CLAUDE.md",
+    "README.md",
     "docs/agents/issue-tracker.md",
     "docs/agents/triage-labels.md",
+    "docs/how-to/keep-this-project-current.md",
+    "docs/how-to/publish-a-release.md",
 )
 
 #: The other questions this tree asks that `BEFORE_CALLS_CLAUDE` did not.
@@ -10021,10 +10027,7 @@ ASKED_SINCE = {"cli": ["scheduled_run: false"], "backend": ["render_worker: fals
 #: Rendered files a change since `BEFORE_CALLS_CLAUDE` other than this question
 #: changes for every project of an archetype: a `backend`'s release how-to
 #: (#370).
-CLAUDE_CHANGED_SINCE: tuple[str, ...] = (
-    "docs/how-to/publish-a-release.md",
-    *AGENTS_CHANGED_SINCE,
-)
+CLAUDE_CHANGED_SINCE: tuple[str, ...] = AGENTS_CHANGED_SINCE
 
 
 @pytest.mark.parametrize(
