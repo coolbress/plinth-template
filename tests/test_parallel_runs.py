@@ -63,7 +63,7 @@ def test_an_xdist_worker_loads_the_plugin_and_uses_its_runs_folder(
     folder from the run that started them and leave nothing behind (#395)."""
     out = render_copy(archetype="library", owner="someone")
     subprocess.run(["uv", "sync", "--locked", "--quiet"], cwd=out, check=True)  # noqa: S607
-    subprocess.run(  # noqa: S603
+    subprocess.run(
         ["uv", "pip", "install", "--quiet", "--python", ".venv", "pytest-xdist"],  # noqa: S607
         cwd=out,
         check=True,
@@ -71,7 +71,7 @@ def test_an_xdist_worker_loads_the_plugin_and_uses_its_runs_folder(
     for i in range(4):
         (out / "tests" / f"test_uses_tmp_{i}.py").write_text(USES_TMP)
     before = set(Path(tempfile.gettempdir()).glob("pytest-run-*"))
-    done = subprocess.run(  # noqa: S603
+    done = subprocess.run(
         ["uv", "run", "--no-sync", "pytest", "-q", "-p", "no:cacheprovider", "-n", "2"],  # noqa: S607
         cwd=out,
         capture_output=True,

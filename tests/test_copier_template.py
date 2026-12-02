@@ -10008,8 +10008,9 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: ask list in `.claude/settings.json`, with its section in `permissions.md`
 #: (#391); the wording that names no one machine, project or country (#393);
 #: and a temporary folder for each run, which adds the plugin
-#: `tests/per_run_temp.py` and two lines in `pyproject.toml` (#395); the queue `scripts/heavy.sh` taken out,
-#: with its allow rule and its mentions in `AGENTS.md` and `verify` (#396);
+#: `tests/per_run_temp.py` and two lines in `pyproject.toml` (#395); the queue
+#: `scripts/heavy.sh` taken out, with its allow rule and its mentions in
+#: `AGENTS.md` and `verify` (#396);
 #: and step 8 of `CONTRIBUTING.md`, with the worktree line in `AGENTS.md`
 #: pointing at it (#394).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
