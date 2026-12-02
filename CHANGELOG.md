@@ -6,6 +6,23 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+### Files and questions
+
+- `.claude/settings.json`
+- `conftest.py`
+- `docs/agents/triage-labels.md`
+
+### Added
+
+- **Each run of a project's suite gets a temporary folder of its own** (#395).
+  A new `conftest.py` at the project's root points pytest's `--basetemp` at a
+  fresh folder under the system's temporary directory and removes it when the
+  run ends, so two runs at once, of one user, no longer share
+  `/tmp/pytest-of-<user>`. A `--basetemp` a person passes still wins, and an
+  xdist worker takes its folder from its run. `/plinth:template-update` adds the
+  file; a project that already has a `conftest.py` at its root keeps its own
+  and merges the `pytest_configure` and `pytest_unconfigure` hooks by hand.
+
 ## [1.54.0] - 2026-11-30
 
 **A new question, off by default: `render_worker`, which lets a `backend` run all the time as a bot or a worker on Render, with its handler apart from the platform's client and a page each on connecting a Discord, Slack or Telegram bot; `AGENTS.md` names `/plinth:guide` for coming back and says what to do when a look back is due.** The question is GitHub only, and an existing `backend` gets its answer as `false` in `.copier-answers.yml` and no other file from it (coolbress/plinth#1072, #376, #377, #378, #382). `copier update` needs no hands unless a project edited the `AGENTS.md` "Coming back" line (#372, #385). No job, check or action changes, so the Actions allowlist is unchanged. The base-image watch now closes its own issue, in this repository only (#354, #384). `AGENTS.md` changes, so plinth's pin raise to this release owes an eval suite run. `plinth_sha`'s default moves from 5e0eac6 (v2.46.0) to 4b701c6 (v2.47.0), plinth's latest release, which this repository's own workflows call since #388; `plinth_gitlab_integrity`'s default stays, since `gitlab/python-ci.yml` is the same at both commits.
