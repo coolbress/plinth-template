@@ -10008,7 +10008,8 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: ask list in `.claude/settings.json`, with its section in `permissions.md`
 #: (#391); the wording that names no one machine, project or country (#393);
 #: and a temporary folder for each run, which adds the root `conftest.py` and a
-#: line in `pyproject.toml` (#395).
+#: line in `pyproject.toml` (#395); and step 8 of `CONTRIBUTING.md`, with the
+#: worktree line in `AGENTS.md` pointing at it (#394).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
@@ -10016,6 +10017,7 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
     "CLAUDE.md",
+    "CONTRIBUTING.md",
     "README.md",
     "conftest.py",
     "docs/agents/issue-tracker.md",

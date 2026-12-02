@@ -91,6 +91,31 @@ _ASK_FIRST = (
 
 
 @pytest.mark.parametrize("host", HOSTS)
+def test_a_merged_changes_worktree_has_a_way_out(shared_render: SharedRender, host: str) -> None:
+    """Step 2 makes a worktree per branch and nothing else in a project says how
+    one goes after its merge (plinth-template #394): step 8 names plinth's
+    command, that it shows a plan first, removes only what the plan listed and
+    keeps a worktree with work in it; AGENTS.md's worktree rule points there."""
+    pr = "merge request" if host == "gitlab" else "pull request"
+    out = shared_render(host=host)
+    contributing = _flat(out / "CONTRIBUTING.md")
+    step = contributing.split(" 8. After a merge,", 1)[1].split(" ## ", 1)[0]
+    for phrase in (
+        "`scripts/clean-worktrees.sh`",
+        "`/plinth:guide`",
+        "as a plan, and changes nothing",
+        "removes only what that plan listed",
+        "keeps a worktree with work in it",
+        f"a commit after the {pr}",
+    ):
+        assert phrase in step, f"step 8 lacks {phrase!r}: {step}"
+    bullets = _section((out / "AGENTS.md").read_text(encoding="utf-8"), "## Ask first")
+    worktree = [b for b in bullets if b.startswith("- Before removing a worktree")]
+    assert worktree, bullets
+    assert "`CONTRIBUTING.md` step 8" in worktree[0], worktree
+
+
+@pytest.mark.parametrize("host", HOSTS)
 def test_ask_first_holds_the_rules_no_machine_holds(shared_render: SharedRender, host: str) -> None:
     pr = "merge request" if host == "gitlab" else "pull request"
     text = (shared_render(host=host) / "AGENTS.md").read_text(encoding="utf-8")
