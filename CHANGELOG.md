@@ -6,6 +6,10 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-02
+
+**A rendered project's tests run with plain `uv run pytest` again, each run in a temporary folder of its own, and `scripts/heavy.sh` is no longer rendered; discarding uncommitted work and opening an issue prompt in every permission mode; the rendered documents carry no counts or examples from one machine, project or country.** `AGENTS.md` loses the queue's comment on its test command and its exit status 75, and gains a pointer to a new `CONTRIBUTING.md` step 8 on removing a merged change's worktree (#396, #394). A new `conftest.py` at a project's root gives each run its own `--basetemp` (#395). `.claude/settings.json` gains `permissions.ask`, 21 rules, and loses the allow rule for `scripts/heavy.sh` (#392, #396). `copier update` needs no hands unless a project edited the lines named below, or already has a `conftest.py` at its root, whose two hooks it then merges by hand (#395). No job, check or action changes, so the Actions allowlist is unchanged. `AGENTS.md` changes, so plinth's pin raise to this release owes an eval suite run. `plinth_sha`'s default moves from 4b701c6 (v2.47.0) to 05cd5d6 (v2.49.0), plinth's latest release, which this repository's own workflows call since #403; `plinth_gitlab_integrity`'s default moves with it, from DLZLcYE1… to CDnLOHtQ…, since `gitlab/python-ci.yml` differs between the two commits.
+
 ### Files and questions
 
 - `.claude/permissions.md`
@@ -26,13 +30,6 @@ means `copier update` on an instance needs hands.
 
 ### Changed
 
-- **`docs/agents/issue-tracker.md` says how an issue's body is changed and
-  how issues that name each other are filed** (coolbress/plinth#1389): the
-  body fetched fresh into a new file and compared with the live one just
-  before it is sent, and a placeholder first with the numbers edited in after.
-  Two lines on each host. The wording changed and nothing a project runs:
-  `copier update` needs no hands unless the project edited those lines.
-
 - **A rendered project's test command is `uv run pytest` again, and
   `scripts/heavy.sh` is no longer rendered** (#396, reversing #284).
   The queue was measured in #309: throughput rose with every run added, 1 to 4
@@ -49,9 +46,31 @@ means `copier update` on an instance needs hands.
   it. Nothing in the project calls it after the update. #386 stays open as the
   place a limit comes back from, as an option a project turns on if a
   memory-bound suite shows the need.
-
-### Changed
-
+- **An ask list: discarding uncommitted work and opening an issue prompt in
+  every permission mode** (#391, #392). `.claude/settings.json` gains
+  `permissions.ask`, 21 rules: `git reset --hard`, `git clean`,
+  `git checkout -- <path>` and `git checkout .`, `git restore`,
+  `git stash drop` and `git stash clear`, and `git worktree remove`, each plain
+  and after `git -C <dir>`, and `gh issue create` (`glab issue create` on
+  GitLab). In auto mode a command nothing allows goes to the classifier with
+  no prompt; an ask rule prompts in every mode. A project's update brings new
+  prompts: `git restore --staged` prompts too, since a rule cannot tell it from
+  `git restore <path>`, and `git checkout -- <path>` prompts most often.
+  `.claude/permissions.md` gains a section saying why each asks, which
+  spellings match and what the list does not catch; it is a tripwire, not a
+  guarantee. A project that edited `settings.json`'s `permissions` keeps its
+  edits and merges the new list.
+- **`docs/agents/triage-labels.md` says what a "Not sure yet" question does to a
+  ticket** (coolbress/plinth#1389): one that is a question for the person keeps
+  the ticket `needs-info` until its answer is in the body, and one that states
+  its default does not block it. One line. The wording changed and nothing a
+  project runs: `copier update` needs no hands unless the project edited it.
+- **`docs/agents/issue-tracker.md` says how an issue's body is changed and
+  how issues that name each other are filed** (coolbress/plinth#1389): the
+  body fetched fresh into a new file and compared with the live one just
+  before it is sent, and a placeholder first with the numbers edited in after.
+  Two lines on each host. The wording changed and nothing a project runs:
+  `copier update` needs no hands unless the project edited those lines.
 - **The rendered documents carry no counts or examples taken from one machine,
   project or country** (#393): `.claude/permissions.md`, the issue tracker
   page, the ticket-id example in both task templates, the README's data-rules
