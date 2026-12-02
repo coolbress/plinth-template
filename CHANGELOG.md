@@ -26,6 +26,13 @@ means `copier update` on an instance needs hands.
 
 ### Changed
 
+- **`docs/agents/issue-tracker.md` says how an issue's body is changed and
+  how issues that name each other are filed** (coolbress/plinth#1389): the
+  body fetched fresh into a new file and compared with the live one just
+  before it is sent, and a placeholder first with the numbers edited in after.
+  Two lines on each host. The wording changed and nothing a project runs:
+  `copier update` needs no hands unless the project edited those lines.
+
 - **A rendered project's test command is `uv run pytest` again, and
   `scripts/heavy.sh` is no longer rendered** (#396, reversing #284).
   The queue was measured in #309: throughput rose with every run added, 1 to 4

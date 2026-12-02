@@ -118,6 +118,8 @@ description no longer shows it.
 
 - **Another repository's issue or merge request**: A reference to another repository's issue or merge request is `group/project#N` for an issue and `group/project!N` for a merge request; a bare `#N`, or `plinth #N`, links to this repository's own `#N`. That holds in descriptions, comments and the closing line alike.
 - **Create an issue**: `glab issue create --title "..." --description "..." --label "..."`, or `--template Task`. Multi-line bodies via `--description-file`.
+- **Change an issue's description**: fetch it fresh into a file not used before (`glab issue view <n> -F json --jq .description > <new file>`), edit a copy of it, and just before sending compare the live description with that fetch (`glab issue view <n> -F json --jq .description | diff - <new file>`); send the copy (`glab issue update <n> --description-file <copy>`) only when they match, and fetch again when they do not: an edit made from a stale copy wipes whatever someone wrote in between.
+- **Issues that name each other**: create each one with a placeholder where the others' numbers go, then edit the real numbers in: a number guessed before creating belongs to whatever issue is opened first.
 - **Title**: one sentence saying what the issue does, such as "Let a reader filter the report by date". Not a merge request's `type(scope):` form: nothing reads an issue title but people scanning a list. A record's title starts with its kind's prefix, in English: `Map:`, `Research:`, `Decision:` for a grilling, or `Prototype:`, as [Record skeletons](#record-skeletons) shows.
 - **A ticket from a spec or plan**: keep its id (such as `T4.2`) and its original title in `## Parent`, beside the parent's `#N`, so a search for the id still finds it.
 - **Read an issue**: `glab issue view <number> --comments`
@@ -413,6 +415,8 @@ until someone with write access deletes them.
 
 - **Another repository's issue or pull request**: A reference to another repository's issue or pull request is `owner/repo#N`; a bare `#N`, or `plinth #N`, links to this repository's own `#N`. That holds in bodies, comments and the closing line alike.
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Multi-line bodies via heredoc.
+- **Change an issue's body**: fetch it fresh into a file not used before (`gh issue view <n> --json body --jq .body > <new file>`), edit a copy of it, and just before sending compare the live body with that fetch (`gh issue view <n> --json body --jq .body | diff - <new file>`); send the copy (`gh issue edit <n> --body-file <copy>`) only when they match, and fetch again when they do not: an edit made from a stale copy wipes whatever someone wrote in between.
+- **Issues that name each other**: create each one with a placeholder where the others' numbers go, then edit the real numbers in. Issues and pull requests share one counter, so a number guessed before creating belongs to whatever is opened first.
 - **Title**: one sentence saying what the issue does, such as "Let a reader filter the report by date". Not a pull request's `type(scope):` form: nothing reads an issue title but people scanning a list. A record's title starts with its kind's prefix, in English: `Map:`, `Research:`, `Decision:` for a grilling, or `Prototype:`, as [Record skeletons](#record-skeletons) shows.
 - **A ticket from a spec or plan**: keep its id (such as `T4.2`) and its original title in `## Parent`, beside the parent's `#N`, so a search for the id still finds it.
 - **Read an issue**: `gh issue view <number> --comments`
