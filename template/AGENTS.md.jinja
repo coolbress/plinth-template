@@ -4,11 +4,11 @@
 uv sync --locked
 uv run ruff check . && uv run ruff format --check .
 uv run mypy .
-scripts/heavy.sh uv run pytest  # waits its turn in this machine's queue, sandboxed sessions too; 75: did not run
+uv run pytest
 {% if gl %}uv build                  # `build` is a pipeline job{% else %}uv build                  # `ci / build` is a required check{% endif %}
 ```
 
-`main` is protected: {% if gl %}a change lands as a merge request whose pipeline passes.{% else %}a change lands as a pull request whose required checks are green.{% endif %} While changing code, run the tests of what changed (`uv run pytest tests/test_<module>.py`, or `-k`); the whole block runs once, before the {% if gl %}merge request, and the pipeline{% else %}pull request, and CI{% endif %} is the gate. A check not run locally, `heavy.sh`'s "did not run" included, is named under "Not verified" in the description.
+`main` is protected: {% if gl %}a change lands as a merge request whose pipeline passes.{% else %}a change lands as a pull request whose required checks are green.{% endif %} While changing code, run the tests of what changed (`uv run pytest tests/test_<module>.py`, or `-k`); the whole block runs once, before the {% if gl %}merge request, and the pipeline{% else %}pull request, and CI{% endif %} is the gate. A check not run locally is named under "Not verified" in the description.
 
 ## Where you are
 

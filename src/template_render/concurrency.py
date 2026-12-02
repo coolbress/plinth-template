@@ -1,9 +1,8 @@
 """How a rendered project's test suite runs when several run at once (#309).
 
-Run on a Mac, as one job of this machine's queue:
+Run on a Mac:
 
-    template/scripts/heavy.sh uv run python -m template_render.concurrency \\
-        --archetype data-ml --out result.json
+    uv run python -m template_render.concurrency --archetype data-ml --out result.json
 
 It renders `--copies` copies of one archetype into a temporary folder, syncs
 each, adds pytest-xdist, and runs each copy once so no later run is a cold
@@ -23,7 +22,7 @@ job that fails says so (`exit`), and its time is then not a whole job's.
 """
 
 # Every command here is a literal (uv, sh, ps, vm_stat, sysctl) found on PATH,
-# as `scripts/heavy.sh` finds them; nothing comes from outside.
+# as the shell finds them; nothing comes from outside.
 # ruff: noqa: S603, S607
 
 from __future__ import annotations

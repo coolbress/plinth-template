@@ -4903,7 +4903,7 @@ def test_settings_allow_the_style_s_run_reading(
 
 
 #: A command the documents tell the agent to run starts with one of these.
-_TOLD = re.compile(r"^(?:git|gh|glab|uv|scripts/heavy\.sh) [a-z]")
+_TOLD = re.compile(r"^(?:git|gh|glab|uv) [a-z]")
 
 
 def _told_commands(text: str) -> list[str]:
@@ -10008,10 +10008,12 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: ask list in `.claude/settings.json`, with its section in `permissions.md`
 #: (#391); the wording that names no one machine, project or country (#393);
 #: and a temporary folder for each run, which adds the root `conftest.py` and a
-#: line in `pyproject.toml` (#395).
+#: line in `pyproject.toml` (#395); and the queue `scripts/heavy.sh` taken out,
+#: with its allow rule and its mentions in `AGENTS.md` and `verify` (#396).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
+    ".claude/skills/verify/SKILL.md",
     ".github/ISSUE_TEMPLATE/task.yml",
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
@@ -10023,6 +10025,7 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     "docs/how-to/keep-this-project-current.md",
     "docs/how-to/publish-a-release.md",
     "pyproject.toml",
+    "scripts/heavy.sh",
 )
 
 #: The other questions this tree asks that `BEFORE_CALLS_CLAUDE` did not.
