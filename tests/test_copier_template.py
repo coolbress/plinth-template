@@ -10006,8 +10006,9 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: its link) and the memory rule moved to `issue-tracker.md`; and the
 #: "Not sure yet" line in `triage-labels.md` (coolbress/plinth#1389); and the
 #: ask list in `.claude/settings.json`, with its section in `permissions.md`
-#: (#391); and the wording that names no one machine, project or country
-#: (#393).
+#: (#391); the wording that names no one machine, project or country (#393);
+#: and a temporary folder for each run, which adds the root `conftest.py` and a
+#: line in `pyproject.toml` (#395).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
@@ -10016,10 +10017,12 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     "AGENTS.md",
     "CLAUDE.md",
     "README.md",
+    "conftest.py",
     "docs/agents/issue-tracker.md",
     "docs/agents/triage-labels.md",
     "docs/how-to/keep-this-project-current.md",
     "docs/how-to/publish-a-release.md",
+    "pyproject.toml",
 )
 
 #: The other questions this tree asks that `BEFORE_CALLS_CLAUDE` did not.
