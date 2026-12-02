@@ -14,6 +14,7 @@ means `copier update` on an instance needs hands.
 - `.github/ISSUE_TEMPLATE/task.yml`
 - `.gitlab/issue_templates/Task.md`
 - `AGENTS.md`
+- `CONTRIBUTING.md`
 - `README.md`
 - `conftest.py`
 - `docs/agents/issue-tracker.md`
@@ -51,6 +52,16 @@ means `copier update` on an instance needs hands.
   wording changed and nothing a project runs: `copier update` needs no hands.
 
 ### Added
+
+- **`CONTRIBUTING.md` says how a merged change's worktree and local branch go**
+  (#394). A new step 8 names plinth's `scripts/clean-worktrees.sh`, run the way
+  `/plinth:guide`'s between-pieces-of-work row says: a plan first, then only
+  what that plan listed, on the person's word, keeping a worktree with work in
+  it. `AGENTS.md`'s worktree rule points at it, in fewer words, so the file
+  stays within its 8,192-byte cap. The wording changed and nothing a project
+  runs: `copier update` needs no hands unless the project edited those lines.
+  `AGENTS.md` changes, so plinth's pin raise to this release owes an eval
+  suite run.
 
 - **Each run of a project's suite gets a temporary folder of its own** (#395).
   A new `conftest.py` at the project's root points pytest's `--basetemp` at a
