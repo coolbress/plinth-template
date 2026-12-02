@@ -42,20 +42,6 @@ means `copier update` on an instance needs hands.
   place a limit comes back from, as an option a project turns on if a
   memory-bound suite shows the need.
 
-### Files and questions
-
-- `.claude/permissions.md`
-- `.claude/settings.json`
-- `.github/ISSUE_TEMPLATE/task.yml`
-- `.gitlab/issue_templates/Task.md`
-- `README.md`
-- `conftest.py`
-- `docs/agents/issue-tracker.md`
-- `docs/agents/triage-labels.md`
-- `docs/how-to/keep-this-project-current.md`
-- `docs/how-to/publish-a-release.md`
-- `pyproject.toml`
-
 ### Changed
 
 - **The rendered documents carry no counts or examples taken from one machine,
