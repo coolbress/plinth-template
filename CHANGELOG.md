@@ -8,6 +8,32 @@ means `copier update` on an instance needs hands.
 
 ### Files and questions
 
+- `.claude/settings.json`
+- `.claude/skills/verify/SKILL.md`
+- `AGENTS.md`
+- `scripts/heavy.sh` (no longer part of the template)
+
+### Changed
+
+- **A rendered project's test command is `uv run pytest` again, and
+  `scripts/heavy.sh` is no longer rendered** (#396, reversing #284).
+  The queue was measured in #309: throughput rose with every run added, 1 to 4
+  at once, while memory pressure did not follow, so no measurement supports its
+  limit. The one failure that measurement found, two runs sharing pytest's
+  temporary folder, is fixed in #398. `AGENTS.md` loses the queue's comment and
+  its exit status 75; the general rule stays (a check not run locally is named
+  under "Not verified"). `.claude/settings.json` loses the allow rule for
+  `scripts/heavy.sh uv run pytest`, and the `verify` skill the script's name.
+  `AGENTS.md` changes, so plinth's pin raise to this release owes an eval suite
+  run.
+- **`/plinth:template-update` on a project that has `scripts/heavy.sh`:** the
+  file is no longer part of the template, and the project may delete it or keep
+  it. Nothing in the project calls it after the update. #386 stays open as the
+  place a limit comes back from, as an option a project turns on if a
+  memory-bound suite shows the need.
+
+### Files and questions
+
 - `.claude/permissions.md`
 - `.claude/settings.json`
 - `.github/ISSUE_TEMPLATE/task.yml`
