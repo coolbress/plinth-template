@@ -8,6 +8,7 @@ means `copier update` on an instance needs hands.
 
 ### Files and questions
 
+- `.claude/permissions.md`
 - `.claude/settings.json`
 - `conftest.py`
 - `docs/agents/triage-labels.md`
