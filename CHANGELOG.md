@@ -16,13 +16,13 @@ means `copier update` on an instance needs hands.
 - `AGENTS.md`
 - `CONTRIBUTING.md`
 - `README.md`
-- `conftest.py`
 - `docs/agents/issue-tracker.md`
 - `docs/agents/triage-labels.md`
 - `docs/how-to/keep-this-project-current.md`
 - `docs/how-to/publish-a-release.md`
 - `pyproject.toml`
 - `scripts/heavy.sh`
+- `tests/per_run_temp.py`
 
 ### Changed
 
@@ -71,15 +71,16 @@ means `copier update` on an instance needs hands.
   suite run.
 
 - **Each run of a project's suite gets a temporary folder of its own** (#395).
-  A new `conftest.py` at the project's root points pytest's `--basetemp` at a
-  fresh folder under the system's temporary directory and removes it when the
-  run ends, so two runs at once, of one user, no longer share
-  `/tmp/pytest-of-<user>`. A `--basetemp` a person passes still wins, and an
-  xdist worker takes its folder from its run. `/plinth:template-update` adds the
-  file; a project that already has a `conftest.py` at its root keeps its own
-  and merges the `pytest_configure` and `pytest_unconfigure` hooks by hand.
-  `pyproject.toml` gains one `exclude` line under `[tool.mypy]`, so mypy does
-  not read the two `conftest.py` files as one module.
+  A new pytest plugin, `tests/per_run_temp.py`, points pytest's `--basetemp`
+  at a fresh folder under the system's temporary directory and removes it when
+  the run ends, so two runs at once, of one user, no longer share
+  `/tmp/pytest-of-<user>`. `pyproject.toml` loads it with `-p per_run_temp` in
+  `addopts` and has `pythonpath = ["tests"]`, so every way of running the suite
+  gets it and no `conftest.py` is added or touched: a project's own is kept as
+  it is. A `--basetemp` a person passes still wins, and an xdist worker takes
+  its folder from its run. `/plinth:template-update` adds the file and the two
+  `pyproject.toml` lines; a project that edited its `addopts` line or has its
+  own `pythonpath` merges those lines by hand.
 
 ## [1.54.0] - 2026-11-30
 

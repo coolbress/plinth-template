@@ -1,4 +1,7 @@
-"""One temporary root for each run of the suite.
+"""One temporary root for each run of the suite, as a pytest plugin.
+
+`pyproject.toml` loads it with `-p per_run_temp`, so no `conftest.py` is
+involved and a project's own is never touched.
 
 pytest keeps every run's temporary files under `/tmp/pytest-of-<user>`, shared
 by all runs of one user, and a run's cleanup of it can fail another run with a

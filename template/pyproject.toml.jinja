@@ -120,9 +120,6 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "S", "A", "C4", "PT", "SIM", "RUF"
 strict = true
 python_version = "3.12"
 files = ["src", "tests"]
-# The root `conftest.py` (a temporary folder for each run) and `tests/conftest.py`
-# are both the module `conftest`, which mypy refuses when it walks `.`.
-exclude = ["^conftest\\.py$"]
 {%- if archetype == 'web' %}
 plugins = ["mypy_django_plugin.main"]
 
@@ -147,7 +144,10 @@ DJANGO_SETTINGS_MODULE = "{{ package_name }}.settings"
 # No silent failures: an unregistered `@pytest.mark.foo` is a no-op even when
 # it is a typo, and a misspelt key in this section is ignored. Both are made
 # errors.
-addopts = ["--strict-markers", "--strict-config"]
+# `tests/per_run_temp.py` gives each run a temporary folder of its own; `-p`
+# loads it in every run and in an xdist worker, and `pythonpath` is where it is.
+pythonpath = ["tests"]
+addopts = ["--strict-markers", "--strict-config", "-p", "per_run_temp"]
 # A test marked `xfail` that passes is a failure too, so the mark is removed
 # when the bug it waited on is fixed.
 xfail_strict = true
