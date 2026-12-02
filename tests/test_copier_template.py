@@ -4236,13 +4236,13 @@ def test_the_how_to_says_how_to_list_a_member_and_in_which_order_to_tag(
     howto = " ".join((out / RELEASE_HOWTO).read_text(encoding="utf-8").split())
     assert "are not supported" not in howto
     assert "## A member released on its own tags" in howto
-    assert '[tool.plinth.release] own-tags = { "<member\'s name>" = "checker-" }' in howto
+    assert '[tool.plinth.release] own-tags = { "<member\'s name>" = "lib-" }' in howto
     assert "The member needs its own pending publisher on PyPI" in howto
-    assert "add a second tag rule with its prefix and `v*`: `checker-v*`" in howto
+    assert "add a second tag rule with its prefix and `v*`: `lib-v*`" in howto
     assert "**Tag the member first, the root after.**" in howto
-    member = howto.index("git push origin checker-v1.0.0")
+    member = howto.index("git push origin lib-v1.0.0")
     assert "git push origin v0.2.0" in howto[member:]
-    assert '`checker-v1.0.0-rc.1` matches `version = "1.0.0rc1"`' in howto
+    assert '`lib-v1.0.0-rc.1` matches `version = "1.0.0rc1"`' in howto
 
 
 def _member_files(out: Path, version: str) -> None:
@@ -4697,6 +4697,33 @@ def test_agents_md_says_what_the_force_push_deny_cannot_stop(
         assert words in page, f"permissions.md does not name {words}"
     branch = "A merge request's branch" if host == "gitlab" else "A pull request's branch"
     assert re.search(rf"{branch}[^.]*never[^.]*force push", agents), agents
+
+
+@pytest.mark.parametrize("host", ["github", "gitlab"])
+def test_permissions_and_issue_tracker_carry_no_one_machine_figures(
+    shared_render: SharedRender, host: str
+) -> None:
+    """The reasons hold without counts measured on one machine or examples from
+    one project (#393)."""
+    out = shared_render(host=host)
+    page = " ".join((out / ".claude" / "permissions.md").read_text().split())
+    tracker = " ".join((out / "docs" / "agents" / "issue-tracker.md").read_text().split())
+    assert "the row that shows most often" in page
+    assert "a prompt that shows many times a day is approved unread" in page
+    for gone in ("140 calls", "56 days", "on one machine", "on a real project", "thirty times"):
+        assert gone not in page, gone
+    for gone in ("engine spec", "Korean translation"):
+        assert gone not in tracker, gone
+    assert "T6.16" not in tracker
+    task = out / (
+        ".gitlab/issue_templates/Task.md" if host == "gitlab" else ".github/ISSUE_TEMPLATE/task.yml"
+    )
+    assert "T6.16" not in task.read_text()
+    keep = " ".join((out / "docs" / "how-to" / "keep-this-project-current.md").read_text().split())
+    assert "8 minutes" not in keep
+    release = out / "docs" / "how-to" / "publish-a-release.md"
+    if release.exists():
+        assert "checker" not in release.read_text()
 
 
 # Each spelling, and whether the rendered ask list makes it prompt
@@ -9723,7 +9750,7 @@ CLAUDE_TERMS_LINES = (
     "> Messages you send here go to Anthropic to get an answer. Anthropic keeps"
     " > them for up to 30 days under its terms. This app does not store them.",
     "**This is not legal advice.** Ask someone qualified before the project has real users,"
-    " users in the EU, or users in Korea whose text goes to a US API.",
+    " users in the EU, or users in a country with its own data rules whose text goes to a US API.",
     "https://dataprotection.ie/en/faqs/general/what-household-exemption",
     "The SDK itself logs whole requests, message text included, at debug level",
 )
