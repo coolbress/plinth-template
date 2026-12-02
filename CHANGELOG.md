@@ -12,6 +12,7 @@ means `copier update` on an instance needs hands.
 - `.claude/settings.json`
 - `conftest.py`
 - `docs/agents/triage-labels.md`
+- `pyproject.toml`
 
 ### Added
 
@@ -23,6 +24,8 @@ means `copier update` on an instance needs hands.
   xdist worker takes its folder from its run. `/plinth:template-update` adds the
   file; a project that already has a `conftest.py` at its root keeps its own
   and merges the `pytest_configure` and `pytest_unconfigure` hooks by hand.
+  `pyproject.toml` gains one `exclude` line under `[tool.mypy]`, so mypy does
+  not read the two `conftest.py` files as one module.
 
 ## [1.54.0] - 2026-11-30
 
