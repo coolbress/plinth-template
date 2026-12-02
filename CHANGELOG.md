@@ -8,10 +8,20 @@ means `copier update` on an instance needs hands.
 
 ### Files and questions
 
+- `.claude/permissions.md`
 - `.claude/settings.json`
 - `.claude/skills/verify/SKILL.md`
+- `.github/ISSUE_TEMPLATE/task.yml`
+- `.gitlab/issue_templates/Task.md`
 - `AGENTS.md`
-- `scripts/heavy.sh` (no longer part of the template)
+- `README.md`
+- `conftest.py`
+- `docs/agents/issue-tracker.md`
+- `docs/agents/triage-labels.md`
+- `docs/how-to/keep-this-project-current.md`
+- `docs/how-to/publish-a-release.md`
+- `pyproject.toml`
+- `scripts/heavy.sh`
 
 ### Changed
 
