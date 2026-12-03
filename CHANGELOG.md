@@ -10,9 +10,23 @@ means `copier update` on an instance needs hands.
 
 - `.claude/permissions.md`
 - `README.md`
+- `docs/how-to/keep-this-project-current.md`
 - `tests/per_run_temp.py`
 
 ### Changed
+
+- **On GitLab, "Update the template" names `/plinth:template-update`** (#347):
+  the rendered `docs/how-to/keep-this-project-current.md` no longer tells the
+  agent to run `/plinth:floor-check`'s `copier update` line by hand. It says
+  what plinth's skill does there since coolbress/plinth#1012 (plinth v2.46.0):
+  a plan, then a draft merge request, and, with `--archetype`, a move whose plan
+  names the jobs that stop and start and reads whether "Pipelines must
+  succeed" and `main`'s protection are on, printing a `glab api` line for a
+  Maintainer when one is off and pointing at `/plinth:floor-check` when one
+  could not be read. The GitHub page is unchanged byte for byte. A
+  GitLab project gets the page through `/plinth:template-update`; `copier
+  update` needs no hands unless the project edited that section, so this is
+  not MAJOR.
 
 - **Wording only, no behaviour change** (#393 follow-up): the `records_language`
   question's example is no longer one language; the Render cost lines in the

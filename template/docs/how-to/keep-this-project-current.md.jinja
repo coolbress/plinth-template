@@ -44,16 +44,25 @@ its CI, documents and agent settings.
 **What to run:** in Claude Code in this repository:
 
 ```text
-/plinth:floor-check
+/plinth:template-update
 ```
 
-When the template is behind, its template drift item prints a `copier update`
-line. Ask the agent to run that line on a new branch and open a merge request.
-When a file conflicts with this project's own changes, say which side to keep.
-Merge it with `CONTRIBUTING.md` step 7's command once its pipeline passes.
+It shows its plan and asks before it writes anything, then opens a draft merge
+request, its title starting with `Draft:`. When a file conflicts with this
+project's own changes, it recommends a side and applies it on your word. Mark
+the merge request ready and merge it with `CONTRIBUTING.md` step 7's command
+once its pipeline passes.
+
+To move this project to another archetype, the same command with
+`--archetype <name>` plans the move. Its plan names the jobs of
+`.gitlab-ci.yml` that stop and start, and whether "Pipelines must succeed" and
+the protection of `main` are on. It only reads those settings: when one is
+off, it prints a `glab api` line that a Maintainer runs with their own login;
+when one could not be read, it says to run `/plinth:floor-check` with a login
+that reads the project's settings.
 
 **Done when:** `_commit` in `.copier-answers.yml` on `main` names the new
-version, and `/plinth:floor-check` no longer says the template is behind.
+version, and `/plinth:template-update` says there is nothing to update.
 {%- else -%}
 **What to run:** in Claude Code in this repository:
 
