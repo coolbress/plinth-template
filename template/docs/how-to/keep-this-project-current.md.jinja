@@ -56,9 +56,10 @@ once its pipeline passes.
 To move this project to another archetype, the same command with
 `--archetype <name>` plans the move. Its plan names the jobs of
 `.gitlab-ci.yml` that stop and start, and whether "Pipelines must succeed" and
-the protection of `main` are on. It only reads those settings: when one is off
-or could not be read, it prints a `glab api` line that a Maintainer runs with
-their own login.
+the protection of `main` are on. It only reads those settings: when one is
+off, it prints a `glab api` line that a Maintainer runs with their own login;
+when one could not be read, it says to run `/plinth:floor-check` with a login
+that reads the project's settings.
 
 **Done when:** `_commit` in `.copier-answers.yml` on `main` names the new
 version, and `/plinth:template-update` says there is nothing to update.

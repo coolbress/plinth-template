@@ -2076,6 +2076,7 @@ _KEEP_STEPS = {
                 "Pipelines must succeed",
                 "glab api",
                 "a Maintainer runs",
+                "could not be read, it says to run `/plinth:floor-check`",
             ),
         ),
         (
@@ -2139,7 +2140,7 @@ def test_every_render_says_how_to_keep_itself_current_in_order(
     assert first.index("marketplace update") < first.index("plugin update") < first.index("/reload")
     assert ("gh pr " in page) is (host == "github"), f"GitHub's command on {host}"
     # GitLab names the skill too, since plinth's serves it through glab
-    # (coolbress/plinth#1012, released in v2.47.0); the agent no longer runs
+    # (coolbress/plinth#1012, released in v2.46.0); the agent no longer runs
     # the checker's `copier update` line by hand (#347).
     assert "/plinth:template-update" in sections[1]
     assert "`copier update`" not in sections[1], f"a hand-run copier update, on {host}"
