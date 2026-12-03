@@ -6,6 +6,21 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+### Files and questions
+
+- `.claude/permissions.md`
+- `README.md`
+- `tests/per_run_temp.py`
+
+### Changed
+
+- **Wording only, no behaviour change** (#393 follow-up): the `records_language`
+  question's example is no longer one language; the Render cost lines in the
+  README say "besides what Claude Code costs you", not "the Claude subscription";
+  `.claude/permissions.md` gives no one person's prompt frequencies, and says
+  what the `git restore` row and `gh pr create` mean without them;
+  `tests/per_run_temp.py` says `--basetemp` keeps the folder for debugging.
+
 ## [1.55.0] - 2026-12-03
 
 **A rendered project's tests run with plain `uv run pytest` again, each run in a temporary folder of its own, and `scripts/heavy.sh` is no longer rendered; discarding uncommitted work and opening an issue prompt in every permission mode; the rendered documents carry no counts or examples from one machine, project or country.** `AGENTS.md` loses the queue's comment on its test command and its exit status 75, and gains a pointer to a new `CONTRIBUTING.md` step 8 on removing a merged change's worktree (#396, #394). A new pytest plugin, `tests/per_run_temp.py`, loaded from `pyproject.toml`, gives each run its own `--basetemp` (#395, #405). `.claude/settings.json` gains `permissions.ask`, 21 rules, and loses the allow rule for `scripts/heavy.sh` (#392, #396). `copier update` needs no hands unless a project edited the lines named below, `pyproject.toml`'s pytest `addopts` line among them (#395); a project's own `conftest.py` is not touched. No job, check or action changes, so the Actions allowlist is unchanged. `AGENTS.md` changes, so plinth's pin raise to this release owes an eval suite run. `plinth_sha`'s default moves from 4b701c6 (v2.47.0) to 05cd5d6 (v2.49.0), plinth's latest release, which this repository's own workflows call since #403; `plinth_gitlab_integrity`'s default moves with it, from DLZLcYE1… to CDnLOHtQ…, since `gitlab/python-ci.yml` differs between the two commits.

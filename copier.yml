@@ -249,7 +249,7 @@ records_language:
   type: str
   help: |
     The language issues, pull or merge requests, commit messages and documents
-    are written in, named in English. Example Korean. Headings tools read,
+    are written in, named in English, for example French. Headings tools read,
     commit types and code stay English.
   default: English
 
@@ -291,7 +291,7 @@ archetype:
       publishes the model, its metrics and the card as release files.
     - web: a web app with logins and a database. It costs money to run:
       about US $13 a month on Render (a $7 web service and a $6 Postgres),
-      besides the Claude subscription. Free Postgres is not supported
+      besides what Claude Code costs you. Free Postgres is not supported
       (deleted after 30 days, no backups), and Render has no spending cap.
     - dashboard: a page of tables and charts, made with Streamlit, that runs
       on your computer. No login and no database: put online (Render, about
