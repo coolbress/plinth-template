@@ -2067,7 +2067,16 @@ _KEEP_STEPS = {
         ("## 1. Update plinth on your computer", _KEEP_STEP_ONE),
         (
             "## 2. Update the template",
-            ("/plinth:floor-check", "`copier update`", "merge request", "`_commit`"),
+            (
+                "/plinth:template-update",
+                "draft merge request",
+                "`_commit`",
+                "nothing to update",
+                "--archetype",
+                "Pipelines must succeed",
+                "glab api",
+                "a Maintainer runs",
+            ),
         ),
         (
             "## 3. Raise the plinth pin",
@@ -2129,7 +2138,11 @@ def test_every_render_says_how_to_keep_itself_current_in_order(
     first = sections[0]
     assert first.index("marketplace update") < first.index("plugin update") < first.index("/reload")
     assert ("gh pr " in page) is (host == "github"), f"GitHub's command on {host}"
-    assert ("/plinth:template-update" in page) is (host == "github"), f"needs gh, on {host}"
+    # GitLab names the skill too, since plinth's serves it through glab
+    # (coolbress/plinth#1012, released in v2.47.0); the agent no longer runs
+    # the checker's `copier update` line by hand (#347).
+    assert "/plinth:template-update" in sections[1]
+    assert "`copier update`" not in sections[1], f"a hand-run copier update, on {host}"
     agents = (out / "AGENTS.md").read_text(encoding="utf-8").splitlines()
     assert len(agents) <= 60, "AGENTS.md is past its cap"
     pointer = (
@@ -2137,6 +2150,26 @@ def test_every_render_says_how_to_keep_itself_current_in_order(
         "[keep-this-project-current.md](docs/how-to/keep-this-project-current.md)."
     )
     assert any(ln.startswith("- What exists") and pointer in ln for ln in agents)
+
+
+#: The GitHub render of the page, byte for byte, as it was before #347 changed
+#: the GitLab one. A change meant for the GitHub page updates these with it.
+_KEEP_GITHUB_SHA256 = {
+    False: "6437f38e287453ae2343c7577d3ab8289ceba5868ffdf033c517a035d3418cb2",
+    True: "8342560aac085ec371ae0fe2dcf093281d5610998e9f57a487f430880079a189",
+}
+
+
+@pytest.mark.parametrize("third_party_review", [False, True])
+def test_the_github_page_is_unchanged_by_the_gitlab_step(
+    shared_render: SharedRender, third_party_review: bool
+) -> None:
+    """#347 changed the GitLab branch of "Update the template" alone."""
+    import hashlib
+
+    out = shared_render(third_party_review=third_party_review)
+    digest = hashlib.sha256((out / KEEP_HOWTO).read_bytes()).hexdigest()
+    assert digest == _KEEP_GITHUB_SHA256[third_party_review]
 
 
 _LATEST_RELEASE_RULE = (
