@@ -704,6 +704,10 @@ Moving to another provider changes some of this:
 
 {% endif %}{% if archetype in ['cli', 'library'] and host != 'gitlab' and license == 'Proprietary' %}## Releasing
 
+This path applies when this project hands out its package as files;
+what it gives people is recorded in
+[`docs/agents/product.md`](docs/agents/product.md).
+
 A version tag (`v0.1.0`) builds this package and makes a GitHub Release that
 carries the wheel and the sdist, through
 [`.github/workflows/release.yml`](.github/workflows/release.yml). Nothing
@@ -714,6 +718,10 @@ be set up before the first tag; the steps, in plain words, are in
 
 {% elif archetype in ['cli', 'library'] and host != 'gitlab' %}## Releasing
 
+This path applies when this project publishes a package on PyPI;
+what it gives people is recorded in
+[`docs/agents/product.md`](docs/agents/product.md).
+
 A version tag (`v0.1.0`) publishes this package to PyPI and makes a GitHub
 Release, through [`.github/workflows/release.yml`](.github/workflows/release.yml).
 No password or token is stored: PyPI trusts the workflow itself. Three
@@ -722,6 +730,10 @@ the steps, in plain words, are in
 [`docs/how-to/publish-a-release.md`](docs/how-to/publish-a-release.md).
 
 {% elif archetype == 'backend' and host != 'gitlab' %}## Releasing
+
+This path applies when this project publishes a container image;
+what it gives people is recorded in
+[`docs/agents/product.md`](docs/agents/product.md).
 
 A version tag (`v0.1.0`) publishes this service's container image to
 GitHub's container registry, as `ghcr.io/<owner>/<repository>:0.1.0`, and
@@ -758,6 +770,10 @@ every diff and a printed table can carry the data `data/` keeps out of git.
 them. Code that a release needs moves from a notebook into `src/`.
 
 {% if host != 'gitlab' %}## Releasing
+
+This path applies when this project publishes a model's files;
+what it gives people is recorded in
+[`docs/agents/product.md`](docs/agents/product.md).
 
 A version tag (`v0.1.0`) runs the training again and publishes the release's
 files to a GitHub Release, with the card and the metrics as its notes,

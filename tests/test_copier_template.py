@@ -7461,7 +7461,9 @@ def test_the_own_tests_kept_on_update_are_the_names_a_shipped_test_takes() -> No
     """The `_skip_if_exists` list names the package names whose own test an
     `_exclude` line left out before coolbress/plinth-template#258; `tree_hygiene` is
     refused under every archetype, so no project carries it."""
-    (entry,) = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["_skip_if_exists"]
+    entries = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["_skip_if_exists"]
+    # The other entry is the product record (#409), held by test_product_record.py.
+    (entry,) = [e for e in entries if e != "docs/agents/product.md"]
     listed = set(re.findall(r"'(\w+)'", entry))
     assert listed == set(_shipped_test_packages()) - {"tree_hygiene"}, listed
 
@@ -9676,9 +9678,16 @@ ASKED_AFTER_THE_SCHEDULE = ("calls_claude: false",)
 CHANGED_SINCE: tuple[str, ...] = ("tests/per_run_temp.py",)
 
 
+#: The paragraph #409 put at the head of the README's Releasing section, which
+#: an update since the schedule brings too; the rest of the README still holds.
+_RELEASING_CONDITION = re.compile(
+    rb"This path applies when [^\n]*\n[^\n]*\(docs/agents/product\.md\)\.\n\n"
+)
+
+
 def _touched(tree: dict[str, bytes]) -> dict[str, bytes]:
     return {
-        name: body
+        name: _RELEASING_CONDITION.sub(b"", body) if name == "README.md" else body
         for name, body in tree.items()
         if name.startswith(SCHEDULE_PATHS) and name not in CHANGED_SINCE
     }
@@ -10110,9 +10119,14 @@ def test_an_existing_project_updates_with_every_file_unchanged(
         return {
             name: body
             for name, body in tree.items()
-            if name != ".copier-answers.yml" and name not in CLAUDE_CHANGED_SINCE
+            if name != ".copier-answers.yml"
+            and name not in CLAUDE_CHANGED_SINCE
+            and name != "docs/agents/product.md"
         }
 
+    # The product record arrives as a new file (#409); test_product_record.py holds its lines.
+    assert "docs/agents/product.md" not in before
+    assert "docs/agents/product.md" in after
     assert kept(after) == kept(before), sorted(
         k for k in before.keys() | after.keys() if before.get(k) != after.get(k)
     )
@@ -10367,6 +10381,9 @@ def test_an_existing_backend_updates_with_every_file_unchanged(tmp_path: Path) -
     added = sorted(line for line in lines_after - lines_before if not line.startswith("_commit:"))
     assert added == ["render_worker: false"], added
     after = _tree(proj)
-    left = {".copier-answers.yml", *AGENTS_CHANGED_SINCE}
+    # The product record arrives as a new file (#409); test_product_record.py holds its lines.
+    left = {".copier-answers.yml", "docs/agents/product.md", *AGENTS_CHANGED_SINCE}
+    assert "docs/agents/product.md" not in before
+    assert "docs/agents/product.md" in after
     kept = {k: v for k, v in after.items() if k not in left}
     assert kept == {k: v for k, v in before.items() if k not in left}
