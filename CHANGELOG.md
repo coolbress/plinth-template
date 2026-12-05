@@ -6,6 +6,10 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-06
+
+**Every render gets `docs/agents/product.md`, a record of what the project gives people that plinth's guide reads; the README's Releasing section says its path applies when the project publishes that way; the rendered `CHANGELOG.md` no longer says to delete it.** The record holds three facts and the open decisions, each `not recorded` until the person or `/plinth:new-project` writes it, and is in `_skip_if_exists`: an update brings it to a project that lacks it and never changes one that has it (#409, #411). The `CHANGELOG.md` note told a project that never tags to delete the file, which plinth's floor check requires (FC-A03); it now says the file stays, and a project that already deleted it is told by the floor check, since an update does not bring it back (#410, #412). On GitLab, the update how-to names `/plinth:template-update` (#347, #407); the questions' examples, the Render cost lines and the permissions page carry no one person's figures (#406). `copier update` needs no hands unless a project edited the lines named below; no question is added. No job, check or action changes, so the Actions allowlist is unchanged. `AGENTS.md` does not change. `plinth_sha`'s default stays at 05cd5d6 (v2.49.0), plinth's latest release, which this repository's own workflows call; `plinth_gitlab_integrity`'s default stays with it (CDnLOHtQ…).
+
 ### Files and questions
 
 - `.claude/permissions.md`
