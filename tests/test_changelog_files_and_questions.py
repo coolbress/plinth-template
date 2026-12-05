@@ -243,7 +243,7 @@ def test_a_section_without_the_heading_or_with_a_stray_line_is_refused() -> None
 #: The first line of the note at the head of every rendered CHANGELOG.md:
 #: plinth's floor check fails a repository without the file (FC-A03), so the
 #: file never tells a project to delete it.
-KEEP_LINE = "> This file stays as it is until the first release, and after it: plinth's"
+KEEP_LINE = "> This file stays, before the first release and after it: plinth's floor"
 
 
 @pytest.mark.parametrize(
