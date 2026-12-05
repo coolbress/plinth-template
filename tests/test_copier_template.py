@@ -9681,7 +9681,7 @@ CHANGED_SINCE: tuple[str, ...] = ("tests/per_run_temp.py",)
 #: The paragraph #409 put at the head of the README's Releasing section, which
 #: an update since the schedule brings too; the rest of the README still holds.
 _RELEASING_CONDITION = re.compile(
-    rb"This path applies when [^\n]*\n[^\n]*\(docs/agents/product\.md\)\.\n\n"
+    rb"(?s)This path applies when .*?\(docs/agents/product\.md\)\.\n\n"
 )
 
 
