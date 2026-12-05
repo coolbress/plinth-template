@@ -84,6 +84,34 @@ on Render, GitHub only, which renders `render.yaml`.
 - README, LICENSE, CONTRIBUTING, CHANGELOG, SECURITY, `AGENTS.md` with the
   `CLAUDE.md` symlink, and the three `docs/agents` files the mattpocock skills
   read.
+- `docs/agents/product.md`, the record of what the project gives people,
+  which plinth's guide reads (#409). Its lines, format 1 (no version line):
+
+  ```markdown
+  # What this project gives people
+
+  Write each value in your own words when it is known; `not decided` and
+  `only I run it` are values too.
+
+  - gives: not recorded
+  - goes to: not recorded
+  - for: not recorded
+
+  ## Open decisions
+
+  - release path: not recorded
+  ```
+
+  Only list items are read, each split at the first `: `. The keys are
+  `gives`, `goes to` and `for`; a value is free text to the end of the line.
+  `not recorded` (nobody was asked, what every render writes), `not decided`
+  (asked, still open) and, for `for`, `only I run it` are whole values a
+  reader knows; a value that only starts with one is free text. An open
+  decision is `open`, `decided`, `not needed` or `not recorded`. A reader
+  reports a key or state it does not know, and reads a missing file or line
+  as `not recorded`. The file is in `_skip_if_exists`: an update brings it to
+  a project that lacks it and never changes one that has it, so a later
+  change to the template's copy reaches no project that has the file.
 - Forms: issue forms (bug, feature, task, end or hand over, look back) and a
   pull request template, unless the owner's `.github` publishes its own;
   GitLab gets the same as issue and merge request templates, look back aside

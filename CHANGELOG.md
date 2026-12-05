@@ -10,8 +10,19 @@ means `copier update` on an instance needs hands.
 
 - `.claude/permissions.md`
 - `README.md`
+- `docs/agents/product.md`
 - `docs/how-to/keep-this-project-current.md`
 - `tests/per_run_temp.py`
+
+### Added
+
+- **`docs/agents/product.md`, what the project gives people** (#409): three
+  facts (`gives`, `goes to`, `for`) and the open decisions, every value
+  `not recorded` until the person or `/plinth:new-project` writes it. A
+  project made earlier receives it at its next update; an update never
+  changes it once it exists (`_skip_if_exists`). The README's Releasing
+  section now says its release path applies when the project publishes that
+  way, and points at the record.
 
 ### Changed
 

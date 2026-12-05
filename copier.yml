@@ -34,6 +34,10 @@ _preserve_symlinks: true
 # the name: no `_exclude` line ever left their own test out, but the same
 # keeping applies to them.
 _skip_if_exists:
+  # What the project gives people (#409): a person or /plinth:new-project
+  # writes its values; an update brings it to a project that lacks it and
+  # never touches one that has it.
+  - "docs/agents/product.md"
   - "{% if package_name in ['access', 'built_wheel', 'claude', 'dashboard_page', 'entry_point', 'pages', 'passwords', 'scheduled_run', 'train', 'bot'] %}tests/test_{{ package_name }}.py{% endif %}"
 
 # Only `template/` is rendered. The root `copier.yml`, `src/`, `tests/` and
