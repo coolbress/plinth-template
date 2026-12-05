@@ -29,6 +29,7 @@ import pytest
 import yaml  # type: ignore[import-untyped]
 
 from template_render import TEMPLATE_ROOT
+from template_render.shared import SharedRender
 
 HEADING = "### Files and questions"
 LAST_BEFORE_THE_RULE = (1, 52, 0)
@@ -236,3 +237,30 @@ def test_a_section_without_the_heading_or_with_a_stray_line_is_refused() -> None
     assert _ruled("[1.52.0]", "x") is False
     assert _ruled("[1.53.0]", "x") is True
     assert _ruled("[Unreleased]", "\n") is False
+
+
+# ── the rendered CHANGELOG.md keeps itself (#410) ──────────────────────────
+#: The first line of the note at the head of every rendered CHANGELOG.md:
+#: plinth's floor check fails a repository without the file (FC-A03), so the
+#: file never tells a project to delete it.
+KEEP_LINE = "> This file stays, before the first release and after it: plinth's floor"
+
+
+@pytest.mark.parametrize(
+    ("archetype", "host"),
+    [
+        (kind, host)
+        for kind in ("cli", "library", "backend", "data-ml", "web", "dashboard")
+        for host in ("github", "gitlab")
+        if (kind, host) != ("web", "gitlab")
+    ],
+)
+def test_the_rendered_changelog_says_it_stays_and_never_to_delete_it(
+    shared_render: SharedRender, archetype: str, host: str
+) -> None:
+    text = (shared_render(archetype=archetype, host=host) / "CHANGELOG.md").read_text(
+        encoding="utf-8"
+    )
+    note = [line for line in text.splitlines() if line.startswith(">")]
+    assert note[0] == KEEP_LINE, note
+    assert not re.search(r"(?i)\bdelete\b|\bremove\b", text), text

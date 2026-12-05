@@ -9,6 +9,7 @@ means `copier update` on an instance needs hands.
 ### Files and questions
 
 - `.claude/permissions.md`
+- `CHANGELOG.md`
 - `README.md`
 - `docs/agents/product.md`
 - `docs/how-to/keep-this-project-current.md`
@@ -25,6 +26,15 @@ means `copier update` on an instance needs hands.
   way, and points at the record.
 
 ### Changed
+
+- **The rendered `CHANGELOG.md` no longer says to delete it** (#410): a
+  project that never tags was told to delete the file, and plinth's floor
+  check fails a repository without it (FC-A03), so following the text turned
+  `ci / floor-check` red. The note now says the file stays, before the first
+  release and after it. An existing project receives the changed note at its
+  next update. An update does not bring back a file the project deleted, so a
+  project that already deleted it is told by the floor check, which fails it
+  until `CHANGELOG.md` is restored by hand.
 
 - **On GitLab, "Update the template" names `/plinth:template-update`** (#347):
   the rendered `docs/how-to/keep-this-project-current.md` no longer tells the

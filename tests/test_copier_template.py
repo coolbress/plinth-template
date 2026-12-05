@@ -10058,7 +10058,8 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: `scripts/heavy.sh` taken out, with its allow rule and its mentions in
 #: `AGENTS.md` and `verify` (#396);
 #: and step 8 of `CONTRIBUTING.md`, with the worktree line in `AGENTS.md`
-#: pointing at it (#394).
+#: pointing at it (#394); the head note of `CHANGELOG.md`, which no longer
+#: says to delete the file (#410).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
@@ -10066,6 +10067,7 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".github/ISSUE_TEMPLATE/task.yml",
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
+    "CHANGELOG.md",
     "CLAUDE.md",
     "CONTRIBUTING.md",
     "README.md",
