@@ -9713,9 +9713,22 @@ _RELEASING_CONDITION = re.compile(
 )
 
 
+#: The calling job's one `if:` line and the comment above it, which an update
+#: since the schedule brings to `ci.yml` and `label.yml` (coolbress/plinth#1500);
+#: the rest of each file still holds.
+_CLOSED_EDITED_LINES = re.compile(
+    rb"(?m)(?:^    # .*\n)*^    if: \$\{\{ !\(github\.event\.action == 'edited' && "
+    rb"github\.event\.pull_request\.state == 'closed'\) \}\}\n"
+)
+
+
 def _touched(tree: dict[str, bytes]) -> dict[str, bytes]:
     return {
-        name: _RELEASING_CONDITION.sub(b"", body) if name == "README.md" else body
+        name: _RELEASING_CONDITION.sub(b"", body)
+        if name == "README.md"
+        else _CLOSED_EDITED_LINES.sub(b"", body)
+        if name in (".github/workflows/ci.yml", ".github/workflows/label.yml")
+        else body
         for name, body in tree.items()
         if name.startswith(SCHEDULE_PATHS) and name not in CHANGED_SINCE
     }
@@ -10087,12 +10100,16 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: `AGENTS.md` and `verify` (#396);
 #: and step 8 of `CONTRIBUTING.md`, with the worktree line in `AGENTS.md`
 #: pointing at it (#394); the head note of `CHANGELOG.md`, which no longer
-#: says to delete the file (#410).
+#: says to delete the file (#410); the one `if:` line on the calling jobs of
+#: `ci.yml` and `label.yml`, false only for an edit to a closed pull request
+#: (coolbress/plinth#1500).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
     ".claude/skills/verify/SKILL.md",
     ".github/ISSUE_TEMPLATE/task.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/label.yml",
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
     "CHANGELOG.md",
