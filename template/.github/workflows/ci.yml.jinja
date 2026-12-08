@@ -50,7 +50,10 @@ jobs:
     # one ran the whole CI on its old head, for no one: nothing waits on a
     # closed pull request's checks. This line is false only for that event,
     # and true for a push, a review and every event on an open pull request.
-    # Reopening sends `reopened`, which runs everything on the head. plinth's
+    # Reopening sends `reopened`, which runs everything on the head. It skips
+    # this job only: a plain job beside it, such as `image`, still runs. A
+    # closed pull request's `edited` event reads the workflow at its head, so
+    # an edit to one merged before this line arrived runs everything. plinth's
     # floor-check admits this exact line and no other `if:` here, from v2.50.0
     # (plinth #1500); no job is otherwise skipped with `if:` (plinth #606).
 {% raw %}    if: ${{ !(github.event.action == 'edited' && github.event.pull_request.state == 'closed') }}{% endraw %}

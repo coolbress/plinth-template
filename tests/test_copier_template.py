@@ -299,14 +299,18 @@ SKIP_CLOSED_EDITED = (
 
 
 @pytest.mark.parametrize("archetype", ["cli", "backend", "web"])
-def test_an_edit_to_a_closed_pull_request_starts_no_job(
+def test_an_edit_to_a_closed_pull_request_skips_the_ci_and_label_jobs(
     shared_render: SharedRender, archetype: str
 ) -> None:
     """GitHub sends `edited` for a merged or closed pull request too, and each
     one ran the whole CI on the old head, for no one (coolbress/plinth#1500).
     The calling jobs `ci` and `label` carry the one line, written as a
     negation so that a push, a review and every event on an open pull request
-    stay true; no other job carries an `if:`."""
+    stay true; no other job carries an `if:`. So in a `backend`, `data-ml` or
+    `web` render the plain `image` job beside `ci`, which has no `if:` and no
+    `needs:`, still runs on such an edit. The `edited` event of a closed pull
+    request reads the workflow files at its head, so the line acts only on a
+    pull request whose head carries it."""
     out = shared_render(archetype=archetype)
     for name, job in (("ci.yml", "ci"), ("label.yml", "label")):
         text = (out / ".github" / "workflows" / name).read_text(encoding="utf-8")
