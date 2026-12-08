@@ -10064,6 +10064,9 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
     ".claude/skills/verify/SKILL.md",
+    # Question 5 names the Releasing section and docs/agents/product.md
+    # (coolbress/plinth#1475).
+    ".github/ISSUE_TEMPLATE/look-back.yml",
     ".github/ISSUE_TEMPLATE/task.yml",
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
