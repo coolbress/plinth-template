@@ -290,6 +290,38 @@ def test_ci_reruns_when_the_pull_request_is_edited(rendered: Path) -> None:
     assert types == {"opened", "synchronize", "reopened", "edited"}, types
 
 
+#: The one job-level `if:` a calling job carries: false only for an `edited`
+#: event on a closed pull request (coolbress/plinth#1500). plinth's
+#: floor-check admits this text and nothing else, from v2.50.0.
+SKIP_CLOSED_EDITED = (
+    "if: ${{ !(github.event.action == 'edited' && github.event.pull_request.state == 'closed') }}"
+)
+
+
+@pytest.mark.parametrize("archetype", ["cli", "backend", "web"])
+def test_an_edit_to_a_closed_pull_request_skips_the_ci_and_label_jobs(
+    shared_render: SharedRender, archetype: str
+) -> None:
+    """GitHub sends `edited` for a merged or closed pull request too, and each
+    one ran the whole CI on the old head, for no one (coolbress/plinth#1500).
+    The calling jobs `ci` and `label` carry the one line, written as a
+    negation so that a push, a review and every event on an open pull request
+    stay true; no other job carries an `if:`. So in a `backend`, `data-ml` or
+    `web` render the plain `image` job beside `ci`, which has no `if:` and no
+    `needs:`, still runs on such an edit. The `edited` event of a closed pull
+    request reads the workflow files at its head, so the line acts only on a
+    pull request whose head carries it."""
+    out = shared_render(archetype=archetype)
+    for name, job in (("ci.yml", "ci"), ("label.yml", "label")):
+        text = (out / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        assert f"\n    {SKIP_CLOSED_EDITED}\n" in text, f"{name}'s {job} job lacks the line"
+        jobs = yaml.safe_load(text)["jobs"]
+        assert jobs[job]["if"] == SKIP_CLOSED_EDITED.removeprefix("if: "), jobs[job]
+        others = sorted(n for n, j in jobs.items() if n != job and "if" in j)
+        assert not others, f"{name}: another job is skipped with if: {others}"
+        assert text.count("\n    if:") == 1, f"{name} has more than one job-level if:"
+
+
 def test_ci_reruns_on_a_review(rendered: Path) -> None:
     """An admin's approval turns `ci / diff-size` green without a push, and a
     dismissed one turns it red again: the review run re-runs the latest red
@@ -9685,9 +9717,22 @@ _RELEASING_CONDITION = re.compile(
 )
 
 
+#: The calling job's one `if:` line and the comment above it, which an update
+#: since the schedule brings to `ci.yml` and `label.yml` (coolbress/plinth#1500);
+#: the rest of each file still holds.
+_CLOSED_EDITED_LINES = re.compile(
+    rb"(?m)(?:^    # .*\n)*^    if: \$\{\{ !\(github\.event\.action == 'edited' && "
+    rb"github\.event\.pull_request\.state == 'closed'\) \}\}\n"
+)
+
+
 def _touched(tree: dict[str, bytes]) -> dict[str, bytes]:
     return {
-        name: _RELEASING_CONDITION.sub(b"", body) if name == "README.md" else body
+        name: _RELEASING_CONDITION.sub(b"", body)
+        if name == "README.md"
+        else _CLOSED_EDITED_LINES.sub(b"", body)
+        if name in (".github/workflows/ci.yml", ".github/workflows/label.yml")
+        else body
         for name, body in tree.items()
         if name.startswith(SCHEDULE_PATHS) and name not in CHANGED_SINCE
     }
@@ -10059,7 +10104,9 @@ def claude_releases(tmp_path_factory: pytest.TempPathFactory) -> Path:
 #: `AGENTS.md` and `verify` (#396);
 #: and step 8 of `CONTRIBUTING.md`, with the worktree line in `AGENTS.md`
 #: pointing at it (#394); the head note of `CHANGELOG.md`, which no longer
-#: says to delete the file (#410).
+#: says to delete the file (#410); the one `if:` line on the calling jobs of
+#: `ci.yml` and `label.yml`, false only for an edit to a closed pull request
+#: (coolbress/plinth#1500).
 AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".claude/permissions.md",
     ".claude/settings.json",
@@ -10068,6 +10115,8 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     # (coolbress/plinth#1475).
     ".github/ISSUE_TEMPLATE/look-back.yml",
     ".github/ISSUE_TEMPLATE/task.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/label.yml",
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
     "CHANGELOG.md",
