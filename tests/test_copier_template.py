@@ -290,6 +290,34 @@ def test_ci_reruns_when_the_pull_request_is_edited(rendered: Path) -> None:
     assert types == {"opened", "synchronize", "reopened", "edited"}, types
 
 
+#: The one job-level `if:` a calling job carries: false only for an `edited`
+#: event on a closed pull request (coolbress/plinth#1500). plinth's
+#: floor-check admits this text and nothing else, from v2.50.0.
+SKIP_CLOSED_EDITED = (
+    "if: ${{ !(github.event.action == 'edited' && github.event.pull_request.state == 'closed') }}"
+)
+
+
+@pytest.mark.parametrize("archetype", ["cli", "backend", "web"])
+def test_an_edit_to_a_closed_pull_request_starts_no_job(
+    shared_render: SharedRender, archetype: str
+) -> None:
+    """GitHub sends `edited` for a merged or closed pull request too, and each
+    one ran the whole CI on the old head, for no one (coolbress/plinth#1500).
+    The calling jobs `ci` and `label` carry the one line, written as a
+    negation so that a push, a review and every event on an open pull request
+    stay true; no other job carries an `if:`."""
+    out = shared_render(archetype=archetype)
+    for name, job in (("ci.yml", "ci"), ("label.yml", "label")):
+        text = (out / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        assert f"\n    {SKIP_CLOSED_EDITED}\n" in text, f"{name}'s {job} job lacks the line"
+        jobs = yaml.safe_load(text)["jobs"]
+        assert jobs[job]["if"] == SKIP_CLOSED_EDITED.removeprefix("if: "), jobs[job]
+        others = sorted(n for n, j in jobs.items() if n != job and "if" in j)
+        assert not others, f"{name}: another job is skipped with if: {others}"
+        assert text.count("\n    if:") == 1, f"{name} has more than one job-level if:"
+
+
 def test_ci_reruns_on_a_review(rendered: Path) -> None:
     """An admin's approval turns `ci / diff-size` green without a push, and a
     dismissed one turns it red again: the review run re-runs the latest red

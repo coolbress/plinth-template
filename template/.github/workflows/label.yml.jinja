@@ -15,4 +15,7 @@ permissions:
 
 jobs:
   label:
+    # Not on an edit to a merged or closed pull request: the same line as
+    # ci.yml's `ci` job, for the same reason (plinth #1500).
+{% raw %}    if: ${{ !(github.event.action == 'edited' && github.event.pull_request.state == 'closed') }}{% endraw %}
     uses: coolbress/plinth/.github/workflows/pr-label.yml@{{ plinth_sha }}
