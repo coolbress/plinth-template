@@ -61,6 +61,9 @@ def test_look_back_form_asks_the_seven_questions_and_the_tickets(github: Path) -
     by_label = {f["attributes"]["label"]: _flat(f["attributes"]["description"]) for f in fields}
     for words in ("feat: and fix: merges", "incident notes", "each with a date"):
         assert any(words in d for d in by_label.values()), words
+    docs = by_label["5. Where the documents disagree with the code"]
+    for words in ("Releasing section", "docs/agents/product.md"):
+        assert words in docs, words
     floor = by_label["6. Is the floor intact"]
     for words in (
         "/plinth:floor-check",
