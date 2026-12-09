@@ -10149,6 +10149,9 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     "CHANGELOG.md",
     "CLAUDE.md",
     "CONTRIBUTING.md",
+    # The run stage's python:3.12-slim digest moves with Dependabot's
+    # base-images group (#414).
+    "Dockerfile",
     "README.md",
     "docs/agents/issue-tracker.md",
     "docs/agents/triage-labels.md",
