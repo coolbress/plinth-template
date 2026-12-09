@@ -1156,6 +1156,33 @@ _COMPUTER_SHARED = (
 )
 
 
+_VOICE_RULE = (
+    'A decision is written without an actor and dated: "Decided 2026-12-08: …", '
+    'not "the owner decided".',
+    "No agent session, worker or coordinator appears as an actor",
+    "who handed what to whom is not a product fact.",
+    "How independent a verification was is stated as a fact about it",
+    "removed on the person's computer, and which sessions ran.",
+)
+
+
+@pytest.mark.parametrize(
+    ("instance", "request_word"), [("rendered", "pull request"), ("gitlab", "merge request")]
+)
+def test_a_record_is_written_in_the_products_voice(
+    request: pytest.FixtureRequest, instance: str, request_word: str
+) -> None:
+    """A record narrated who did what ("the implementing session ran the
+    tests", "decided for the owner"); plinth's rule on the product's voice is
+    brought to a project, in both hosts' copies (coolbress/plinth#1498)."""
+    out: Path = request.getfixturevalue(instance)
+    tracker = " ".join(
+        (out / "docs" / "agents" / "issue-tracker.md").read_text(encoding="utf-8").split()
+    )
+    for sentence in (*_VOICE_RULE, f'"run before the {request_word}", "at the merge"'):
+        assert sentence in tracker, f"issue-tracker.md lacks: {sentence}"
+
+
 @pytest.mark.parametrize("instance", ["rendered", "gitlab"])
 def test_a_record_keeps_the_persons_computer_out(
     request: pytest.FixtureRequest, instance: str
