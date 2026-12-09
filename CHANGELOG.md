@@ -6,6 +6,14 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+### Files and questions
+
+- `docs/agents/issue-tracker.md`
+
+### Changed
+
+- **`docs/agents/issue-tracker.md` says to write records in the product's voice** (coolbress/plinth#1498): its "Public records" section, in the GitHub and the GitLab copy, gains a paragraph. A record carries product facts and decisions; a decision is dated and written without an actor ("Decided 2026-12-08: …", not "the owner decided"); no agent session, worker or coordinator appears as an actor, and no delegation is told; how independent a verification was is stated as a fact ("read by its author, not by a second review", "run before the pull request" (the merge request, on GitLab), "at the merge"). The local housekeeping that stays out of a record now names which sessions ran. Rules addressed to whoever does the work, such as `AGENTS.md`'s about sessions and `CONTRIBUTING.md`'s "Several sessions at once", stay as they are. An existing project receives the paragraph at its next update; `copier update` needs no hands unless the project edited that section.
+
 ## [1.57.0] - 2026-12-09
 
 **An edit to a merged or closed pull request, once its head carries the new line, no longer runs the `ci` and `label` jobs; the look back's question 5 names the README's Releasing section and `docs/agents/product.md`.** The calling jobs `ci` and `label` carry one `if:` line, false only for an `edited` event on a closed pull request (coolbress/plinth#1500, #416); the `image` job of a `backend`, `data-ml` or `web` project still runs on such an edit, and an edit to a pull request merged before the line arrived still runs every job. Question 5 of the look-back form now asks about the README's Releasing section and whether `docs/agents/product.md` still says what the project gives people (coolbress/plinth#1475, #417). `plinth_sha`'s default moves from 05cd5d6 (v2.49.0) to b27fdb1 (v2.50.0), plinth's latest release, which this repository's own workflows call, and `plinth_gitlab_integrity`'s default with it (`WI4RFq8F…`). An existing project on GitHub raises its plinth pin to v2.50.0 or later before it takes the line: in the other order its required `ci / floor-check` fails. `copier update` needs no other hands unless a project edited the lines named below; no question is added. No action is added, so the Actions allowlist is unchanged. `AGENTS.md` does not change.
