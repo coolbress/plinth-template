@@ -6,13 +6,17 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-09
+
+**`docs/agents/issue-tracker.md` says to write issues and pull requests in the product's voice.** Its "Public records" section, in the GitHub and the GitLab copy, gains a paragraph: product facts and dated decisions with no actor, no agent session, worker or coordinator as an actor, no delegation told, and a verification's independence stated as a fact (coolbress/plinth#1498, #419). `plinth_sha`'s default stays at b27fdb1 (v2.50.0), plinth's latest release, and `plinth_gitlab_integrity`'s with it. `copier update` needs no hands unless a project edited that section; no question is added. No action is added, so the Actions allowlist is unchanged. `AGENTS.md` does not change.
+
 ### Files and questions
 
 - `docs/agents/issue-tracker.md`
 
 ### Changed
 
-- **`docs/agents/issue-tracker.md` says to write records in the product's voice** (coolbress/plinth#1498): its "Public records" section, in the GitHub and the GitLab copy, gains a paragraph. A record carries product facts and decisions; a decision is dated and written without an actor ("Decided 2026-12-08: …", not "the owner decided"); no agent session, worker or coordinator appears as an actor, and no delegation is told; how independent a verification was is stated as a fact ("read by its author, not by a second review", "run before the pull request" (the merge request, on GitLab), "at the merge"). The local housekeeping that stays out of a record now names which sessions ran. Rules addressed to whoever does the work, such as `AGENTS.md`'s about sessions and `CONTRIBUTING.md`'s "Several sessions at once", stay as they are. An existing project receives the paragraph at its next update; `copier update` needs no hands unless the project edited that section.
+- **`docs/agents/issue-tracker.md` says to write records in the product's voice** (coolbress/plinth#1498, #419): its "Public records" section, in the GitHub and the GitLab copy, gains a paragraph. A record carries product facts and decisions; a decision is dated and written without an actor ("Decided 2026-12-08: …", not "the owner decided"); no agent session, worker or coordinator appears as an actor, and no delegation is told; how independent a verification was is stated as a fact ("read by its author, not by a second review", "run before the pull request" (the merge request, on GitLab), "at the merge"). The local housekeeping that stays out of a record now names which sessions ran. Rules addressed to whoever does the work, such as `AGENTS.md`'s about sessions and `CONTRIBUTING.md`'s "Several sessions at once", stay as they are. An existing project receives the paragraph at its next update; `copier update` needs no hands unless the project edited that section.
 
 ## [1.57.0] - 2026-12-09
 
