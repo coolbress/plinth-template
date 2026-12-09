@@ -6,6 +6,14 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+### Files and questions
+
+- `Dockerfile`
+
+### Changed
+
+- **The run stage's `python:3.12-slim` digest moves from `5e2bdb1` to `5b5fe80`** (#414, Dependabot's base-images group): a `backend`, `data-ml` or `web` project's image is built on the newer published image. `copier update` needs no hands unless a project changed that `FROM` line; if it did, keep the newer digest.
+
 ## [1.58.0] - 2026-12-09
 
 **`docs/agents/issue-tracker.md` says to write issues and pull requests in the product's voice.** Its "Public records" section, in the GitHub and the GitLab copy, gains a paragraph: product facts and dated decisions with no actor, no agent session, worker or coordinator as an actor, no delegation told, and a verification's independence stated as a fact (coolbress/plinth#1498, #419). `plinth_sha`'s default stays at b27fdb1 (v2.50.0), plinth's latest release, and `plinth_gitlab_integrity`'s with it. `copier update` needs no hands unless a project edited that section; no question is added. No action is added, so the Actions allowlist is unchanged. `AGENTS.md` does not change.
