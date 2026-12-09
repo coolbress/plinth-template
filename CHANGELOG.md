@@ -6,24 +6,34 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
-**An edit to the title or description of a merged or closed pull request whose head carries the line below no longer runs the `ci` and `label` jobs.** GitHub sends `edited` for a closed pull request too, and each edit ran the whole CI on its old head, for no one; on a private repository each job is billed (coolbress/plinth#1500). The calling jobs `ci` in `.github/workflows/ci.yml` and `label` in `.github/workflows/label.yml` carry one line, false only for that event:
+## [1.57.0] - 2026-12-09
 
-```yaml
-    if: ${{ !(github.event.action == 'edited' && github.event.pull_request.state == 'closed') }}
-```
-
-A push, a review and every event on an open pull request run as before: a retitled open pull request still re-runs `ci / pr-title`, the `on:` and `concurrency:` blocks are unchanged, and no `ci / <job>` check name changes. Reopening a closed pull request sends `reopened`, which runs everything on its head. `plinth_sha`'s default moves from 05cd5d6 (v2.49.0) to b27fdb1 (v2.50.0), the first plinth release whose `ci / floor-check` admits this line, and `plinth_gitlab_integrity`'s default with it (`WI4RFq8F…`). GitLab renders neither file and gets no line.
-
-In a `backend`, `data-ml` or `web` project, the `image` job in `ci.yml` still runs on such an edit: it is a plain job beside `ci`, with no `if:` and no `needs:`, so it still takes a runner and builds the container. A `cli`, `library` or `dashboard` project has no `image` job, and such an edit starts no job there.
-
-The line acts only on a pull request whose head commit carries it, one made after the line reached the project's default branch: the `edited` event of a closed pull request runs the workflow files at that pull request's head (coolbress/plinth#1500, Findings). An edit to a pull request merged or closed before the line arrived still runs every job, `ci` and `label` included.
-
-The order for an existing project on GitHub: first raise its plinth pin to v2.50.0 or later (merge Dependabot's pull request that names it, or raise the `uses:` lines by hand), then take the line through `/plinth:template-update`, or add it by hand as the same text. In the other order the required `ci / floor-check` fails on the pull request that adds the line: v2.49.0's floor-check reads any `if:` on the `ci` job as a gate. A project that carries its own test or rule against any job-level `if:` fails it on this line until that test admits this one expression, the text above in full.
+**An edit to a merged or closed pull request, once its head carries the new line, no longer runs the `ci` and `label` jobs; the look back's question 5 names the README's Releasing section and `docs/agents/product.md`.** The calling jobs `ci` and `label` carry one `if:` line, false only for an `edited` event on a closed pull request (coolbress/plinth#1500, #416); the `image` job of a `backend`, `data-ml` or `web` project still runs on such an edit, and an edit to a pull request merged before the line arrived still runs every job. Question 5 of the look-back form now asks about the README's Releasing section and whether `docs/agents/product.md` still says what the project gives people (coolbress/plinth#1475, #417). `plinth_sha`'s default moves from 05cd5d6 (v2.49.0) to b27fdb1 (v2.50.0), plinth's latest release, which this repository's own workflows call, and `plinth_gitlab_integrity`'s default with it (`WI4RFq8F…`). An existing project on GitHub raises its plinth pin to v2.50.0 or later before it takes the line: in the other order its required `ci / floor-check` fails. `copier update` needs no other hands unless a project edited the lines named below; no question is added. No action is added, so the Actions allowlist is unchanged. `AGENTS.md` does not change.
 
 ### Files and questions
 
+- `.github/ISSUE_TEMPLATE/look-back.yml`
 - `.github/workflows/ci.yml`
 - `.github/workflows/label.yml`
+
+### Changed
+
+- **An edit to the title or description of a merged or closed pull request whose head carries the line below no longer runs the `ci` and `label` jobs** (coolbress/plinth#1500, #416): GitHub sends `edited` for a closed pull request too, and each edit ran the whole CI on its old head, for no one; on a private repository each job is billed (coolbress/plinth#1500). The calling jobs `ci` in `.github/workflows/ci.yml` and `label` in `.github/workflows/label.yml` carry one line, false only for that event:
+
+  ```yaml
+      if: ${{ !(github.event.action == 'edited' && github.event.pull_request.state == 'closed') }}
+  ```
+
+  A push, a review and every event on an open pull request run as before: a retitled open pull request still re-runs `ci / pr-title`, the `on:` and `concurrency:` blocks are unchanged, and no `ci / <job>` check name changes. Reopening a closed pull request sends `reopened`, which runs everything on its head. `plinth_sha`'s default moves from 05cd5d6 (v2.49.0) to b27fdb1 (v2.50.0), the first plinth release whose `ci / floor-check` admits this line, and `plinth_gitlab_integrity`'s default with it (`WI4RFq8F…`). GitLab renders neither file and gets no line.
+
+  In a `backend`, `data-ml` or `web` project, the `image` job in `ci.yml` still runs on such an edit: it is a plain job beside `ci`, with no `if:` and no `needs:`, so it still takes a runner and builds the container. A `cli`, `library` or `dashboard` project has no `image` job, and such an edit starts no job there.
+
+  The line acts only on a pull request whose head commit carries it, one made after the line reached the project's default branch: the `edited` event of a closed pull request runs the workflow files at that pull request's head (coolbress/plinth#1500, Findings). An edit to a pull request merged or closed before the line arrived still runs every job, `ci` and `label` included.
+
+  The order for an existing project on GitHub: first raise its plinth pin to v2.50.0 or later (merge Dependabot's pull request that names it, or raise the `uses:` lines by hand), then take the line through `/plinth:template-update`, or add it by hand as the same text. In the other order the required `ci / floor-check` fails on the pull request that adds the line: v2.49.0's floor-check reads any `if:` on the `ci` job as a gate. A project that carries its own test or rule against any job-level `if:` fails it on this line until that test admits this one expression, the text above in full.
+
+- **The look back's question 5 names the README's Releasing section and `docs/agents/product.md`** (coolbress/plinth#1475, #417):
+  it read "Where the README, `AGENTS.md` or `docs/how-to` say something the code no longer does"; it now reads "Where the README (its Releasing section included), `AGENTS.md` or `docs/how-to` say something the code no longer does, and whether `docs/agents/product.md` still says what the project gives people and where it goes". An existing project receives the form at its next update; `copier update` needs no hands unless the project edited that question.
 
 ## [1.56.0] - 2026-12-06
 
