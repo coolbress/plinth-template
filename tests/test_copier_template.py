@@ -1863,15 +1863,21 @@ def test_a_same_tag_line_is_named_a_re_render_not_v_to_itself(
 CURL_STUB = """#!/bin/bash
 printf '%s\\n' "${@: -1}" >> "$CURL_LOG"
 if [ -n "$CURL_MISSING" ] && [[ "${@: -1}" == *"$CURL_MISSING" ]]; then exit 22; fi
+if [ -n "${CURL_CHECKER:-}" ] && [[ "${@: -1}" == */floor-check.py ]]; then
+  for ((i = 1; i < $#; i++)); do
+    if [ "${!i}" = -o ]; then j=$((i + 1)); printf '%s' "$CURL_CHECKER" > "${!j}"; fi
+  done
+fi
 """
 
 
 def _fetch(
-    rendered: Path, tmp_path: Path, ci: str, missing: str = ""
+    rendered: Path, tmp_path: Path, ci: str, missing: str = "", checker: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """The fetch step against the given ci.yml, with `curl` standing in: it
-    logs each URL, and one ending in `missing` fails as `curl -f` fails on a
-    404 (exit 22). Returns the run and the URLs asked for."""
+    logs each URL, one ending in `missing` fails as `curl -f` fails on a
+    404 (exit 22), and floor-check.py is written as `checker` (empty: no
+    file). Returns the run and the URLs asked for."""
     workflows = tmp_path / "project" / ".github" / "workflows"
     workflows.mkdir(parents=True)
     (workflows / "ci.yml").write_text(ci, encoding="utf-8")
@@ -1880,6 +1886,7 @@ def _fetch(
         "RUNNER_TEMP": str(tmp_path / "temp"),
         "CURL_LOG": str(tmp_path / "curl.log"),
         "CURL_MISSING": missing,
+        "CURL_CHECKER": checker,
     }
     name = "Fetch the checker from the plinth commit ci.yml calls"
     run = _bash_step(rendered, name, tmp_path, {"curl": CURL_STUB}, env)
@@ -1915,6 +1922,54 @@ def test_a_file_the_pin_does_not_have_logs_why_and_leaves_no_checker(
     assert urls[-1].endswith("lib/shared-github.sh")
     assert "no reminder: a file the checker needs could not be fetched" in run.stdout
     assert not (tmp_path / "temp" / "plinth").exists()
+
+
+SPLIT_CHECKER = "import sys\n\nfrom floor_check import (\n    core,\n    web,\n)\n\nsys.exit(0)\n"
+
+
+def test_a_split_checker_s_areas_are_fetched_beside_it(rendered: Path, tmp_path: Path) -> None:
+    """plinth's checker runs its areas from floor_check/ beside it (plinth
+    #1521): the ones its import line names are fetched after it, with the
+    package's __init__.py. A checker from before the split imports none, and
+    none is asked for (the test above)."""
+    sha = _plinth_sha()
+    base = f"https://raw.githubusercontent.com/coolbress/plinth/{sha}/scripts/"
+    run, urls = _fetch(rendered, tmp_path / "split", _ci(rendered), checker=SPLIT_CHECKER)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert urls == [
+        base + "floor-check.py",
+        base + "floor_check/__init__.py",
+        base + "floor_check/core.py",
+        base + "floor_check/web.py",
+        base + "new-project.sh",
+        base + "lib/shared-github.sh",
+    ]
+    gone = tmp_path / "gone"
+    web = "floor_check/web.py"
+    run, urls = _fetch(rendered, gone, _ci(rendered), missing=web, checker=SPLIT_CHECKER)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert urls[-1].endswith("floor_check/web.py")
+    assert "no reminder: a file the checker needs could not be fetched" in run.stdout
+    assert not (gone / "temp" / "plinth").exists()
+
+
+def test_a_checker_before_the_split_fetches_nothing_more(rendered: Path, tmp_path: Path) -> None:
+    """A checker that imports no floor_check, as every plinth before
+    coolbress/plinth#1521,
+    is fetched with the two files beside it and nothing more; one that names
+    floor_check but whose import line cannot be read is not run at all."""
+    sha = _plinth_sha()
+    base = f"https://raw.githubusercontent.com/coolbress/plinth/{sha}/scripts/"
+    before = "#!/usr/bin/env python3\nimport sys\n\nsys.exit(0)\n"
+    run, urls = _fetch(rendered, tmp_path / "before", _ci(rendered), checker=before)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert urls == [base + "floor-check.py", base + "new-project.sh", base + "lib/shared-github.sh"]
+    broken = tmp_path / "broken"
+    run, urls = _fetch(rendered, broken, _ci(rendered), checker="from floor_check import (\n")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert urls == [base + "floor-check.py"]
+    assert "no reminder: a file the checker needs could not be fetched" in run.stdout
+    assert not (broken / "temp" / "plinth").exists()
 
 
 def test_the_reminder_is_not_rendered_on_gitlab(shared_render: SharedRender) -> None:
@@ -9894,7 +9949,11 @@ SCHEDULE_PATHS = ("README.md", "data/", ".github/workflows/", "tests/")
 #: Questions added after this one, which the same update records for a `cli`
 #: with their defaults (coolbress/plinth#1071).
 ASKED_AFTER_THE_SCHEDULE = ("calls_claude: false",)
-CHANGED_SINCE: tuple[str, ...] = ("tests/per_run_temp.py",)
+#: The reminder fetches the checker's areas beside it (coolbress/plinth#1521).
+CHANGED_SINCE: tuple[str, ...] = (
+    "tests/per_run_temp.py",
+    ".github/workflows/template-reminder.yml",
+)
 
 
 #: The paragraph #409 put at the head of the README's Releasing section, which
@@ -10304,6 +10363,8 @@ AGENTS_CHANGED_SINCE: tuple[str, ...] = (
     ".github/ISSUE_TEMPLATE/task.yml",
     ".github/workflows/ci.yml",
     ".github/workflows/label.yml",
+    # The reminder fetches the checker's areas beside it (coolbress/plinth#1521).
+    ".github/workflows/template-reminder.yml",
     ".gitlab/issue_templates/Task.md",
     "AGENTS.md",
     "CHANGELOG.md",
