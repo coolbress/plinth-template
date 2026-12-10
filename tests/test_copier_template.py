@@ -8472,7 +8472,8 @@ def _train_problem(version: str | None, changelog: str, today: datetime.date) ->
     if days >= _TRAIN_DAYS:
         return None
     return (
-        f"{version} is dated {new_date}, {days} days after the release before, "
+        f"{version} is dated {new_date}, {days} day{'' if days == 1 else 's'} after the "
+        f"release before, "
         f"{before.group(1)} ({before_date}): plinth-template releases at most twice a "
         "week, on Monday and Thursday (CONTRIBUTING.md, Cut a release). Wait for the next "
         f"train day at least {_TRAIN_DAYS} days after it, or, for a hotfix, add one line to "
