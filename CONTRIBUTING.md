@@ -88,6 +88,27 @@ docs) is filed in coolbress/plinth, and the pull request here ends with
 
 ## Cut a release
 
+Releases run on a train: at most twice a week, on Monday and Thursday, and
+at least 3 days after the release before. Merges stay small and frequent in
+between, and `[Unreleased]` collects them until the next train day. Each
+release raises the `coolbress/plinth` pins, `plinth_sha` and its GitLab
+checksum, and plinth then raises its own pin to the new tag: a train makes
+that one round per release instead of one per change.
+
+A hotfix releases outside the train, in one of two cases:
+
+- a published advisory against something the template renders or pins;
+- a rendered project that cannot install, or whose required check fails,
+  because of the template.
+
+Its section carries one line `hotfix: <reason>` in the summary, before the
+first `###` heading, naming the case, and its release note names the same
+reason. Inside the release window `test_a_release_waits_for_the_train` stops
+a release whose section is dated less than 3 days after the section before
+it and has no such line, or is dated later than the day after the run. Both
+dates are the sections' own, so the section is dated, merged and tagged on
+the same day. The test holds the 3 days; the days of the week are this text.
+
 A change that reaches an instance needs a tag; copier picks the latest tag
 and plinth pins one.
 
@@ -121,13 +142,13 @@ and plinth pins one.
 
    Title it `docs(changelog): the X.Y.Z section`: that title, and on `main`
    the squash commit's subject that carries it, is what opens the release
-   window for the two tests below. The job's checkout has no tags, so the
+   window for the train test above and the two tests below. The job's checkout has no tags, so the
    window is read from the event and needs no network; a release pull
    request under another title is not checked. Run by hand, the window is
    open while the newest section has no tag in your clone.
 
    coolbress/plinth reads the default at a tag as what that tag was tested
-   with. Inside the window two tests stop the release:
+   with. Inside the window two more tests stop the release:
    `test_a_release_carries_the_plinth_pin_its_own_ci_calls` when the default
    is not what `.github/workflows` calls, and
    `test_a_release_starts_new_projects_at_plinths_latest_release` when it is
@@ -156,10 +177,11 @@ and plinth pins one.
 3. Tag from the merged `main` once its CI is green, `vX.Y.Z`, MAJOR when
    `copier update` on an instance needs hands. Merge nothing between the
    release pull request and the tag: a later commit on `main` is outside the
-   window, so neither test checks it. A plinth release in this window turns
+   window, so no release test checks it. A plinth release in this window turns
    the release pull request's re-run red: raise to it, or tag before it lands.
-4. Write the release note as the "why" for a consumer, then tell plinth: its
-   `scripts/new-project.sh` pins the tested tag and its next release names it.
+4. Write the release note as the "why" for a consumer, a hotfix's reason
+   first, then tell plinth: its `scripts/new-project.sh` pins the tested tag
+   and its next release names it.
 
 ## When the base-image watch opens an issue
 

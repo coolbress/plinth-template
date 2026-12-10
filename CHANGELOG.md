@@ -13,6 +13,7 @@ means `copier update` on an instance needs hands.
 ### Changed
 
 - **The run stage's `python:3.12-slim` digest moves from `5e2bdb1` to `5b5fe80`** (#414, Dependabot's base-images group): a `backend`, `data-ml` or `web` project's image is built on the newer published image. `copier update` needs no hands unless a project changed that `FROM` line; if it did, keep the newer digest.
+- **Releases run on a train: at most twice a week, on Monday and Thursday, with a named hotfix path** (#351). `CONTRIBUTING.md`'s "Cut a release" opens with the cadence and the two hotfix cases: a published advisory against something the template renders or pins, or a rendered project that cannot install or whose required check fails because of the template. Inside the release window `test_a_release_waits_for_the_train` stops a release whose section is dated less than 3 days after the section before it, unless the new section has a `hotfix: <reason>` line in its summary, and a release dated later than the day after the run. Merges stay small and frequent between releases. This repository's process only; nothing reaches an instance.
 
 ## [1.58.0] - 2026-12-09
 
