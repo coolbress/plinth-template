@@ -37,6 +37,11 @@ one narrow ignore in `pyproject.toml`, with its reason.
 
 1. For anything bigger than a typo, open an issue first, with acceptance criteria
    a check or a reviewer can confirm. {% if host == 'gitlab' %}A typo goes straight to a merge request.{% else %}A typo goes straight to a pull request.{% endif %}
+   Choose the path by what goes wrong if it is wrong: settled and easy to undo,
+   write the ticket directly; crossing several parts (money, dates, identity,
+   data migrations, public records) or able to leave data wrong, `/grilling`
+   first, always. The rest, and tickets written from decisions already
+   recorded: [issue-tracker.md](docs/agents/issue-tracker.md#choose-the-path).
 2. Branch from `origin/main`, always naming the base. Unless the checkout is
    yours alone — no command tells you whether another session is in it — make
    the branch in its own worktree: `git fetch origin`, then
