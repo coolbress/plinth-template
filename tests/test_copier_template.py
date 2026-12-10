@@ -17,6 +17,7 @@ This file never reaches an instance: `_subdirectory: template` makes
 
 from __future__ import annotations
 
+import datetime
 import io
 import json
 import os
@@ -8425,6 +8426,46 @@ def _behind_plinth_problem(
     )
 
 
+_SECTION_HEADING = re.compile(r"^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$", re.M)
+_HOTFIX_LINE = re.compile(r"^hotfix: .*[A-Za-z]", re.M)
+_TRAIN_DAYS = 3
+
+
+def _train_problem(version: str | None, changelog: str) -> str | None:
+    """Why this release leaves before its train, or None (#351).
+
+    plinth-template releases at most twice a week, on Monday and Thursday:
+    the new section's date is at least 3 days after the section before it,
+    or the new section carries a `hotfix: <reason>` line. Both dates are read
+    from CHANGELOG.md, which the job's checkout has; a release is tagged the
+    day its section is merged. Outside a release window nothing is compared.
+    """
+    if version is None:
+        return None
+    sections = list(_SECTION_HEADING.finditer(changelog))
+    assert sections, "CHANGELOG.md has no '## [X.Y.Z] - YYYY-MM-DD' section"
+    new = sections[0]
+    if len(sections) == 1:
+        return None
+    before = sections[1]
+    if _HOTFIX_LINE.search(changelog, new.end(), before.start()):
+        return None
+    days = (
+        datetime.date.fromisoformat(new.group(2)) - datetime.date.fromisoformat(before.group(2))
+    ).days
+    if days >= _TRAIN_DAYS:
+        return None
+    return (
+        f"{version} is dated {new.group(2)}, {days} days after the release before, "
+        f"{before.group(1)} ({before.group(2)}): plinth-template releases at most twice a "
+        "week, on Monday and Thursday (CONTRIBUTING.md, Cut a release). Wait for the next "
+        f"train day at least {_TRAIN_DAYS} days after it, or, for a hotfix, add one line to "
+        "the section: `hotfix: <reason>` (a published advisory against something the "
+        "template renders or pins, or a rendered project that cannot install or whose "
+        "required check fails because of the template)."
+    )
+
+
 def _ls_remote_tags(repository: str) -> str:
     """`git ls-remote --tags` of a GitHub repository.
 
@@ -8683,6 +8724,68 @@ def test_the_subject_comes_from_the_event(
 def test_no_event_is_no_subject(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
     assert _event_subject() is None
+
+
+def test_a_release_waits_for_the_train() -> None:
+    """plinth-template releases at most twice a week (#351): inside a release
+    window the new section is at least 3 days after the one before, or names
+    its reason on a `hotfix: <reason>` line."""
+    problem = _train_problem(
+        _release_window(), (TEMPLATE_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    )
+    assert problem is None, problem
+
+
+def _two_sections(date: str, body: str = "A change.") -> str:
+    return (
+        "## [Unreleased]\n\n"
+        f"## [1.2.0] - {date}\n\n{body}\n\n### Files and questions\n\n- None.\n\n"
+        "## [1.1.0] - 2026-01-05\n\nThe release before.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("changelog", "stopped"),
+    [
+        # Monday, then Thursday and the Monday after: the train's own days.
+        (_two_sections("2026-01-08"), False),
+        (_two_sections("2026-01-12"), False),
+        # Two days, one day, the same day: too soon without a hotfix line.
+        (_two_sections("2026-01-07"), True),
+        (_two_sections("2026-01-06"), True),
+        (_two_sections("2026-01-05"), True),
+        # A date before the release before is no way round it.
+        (_two_sections("2026-01-01"), True),
+        # A hotfix names its reason, and then the day does not matter.
+        (_two_sections("2026-01-05", "hotfix: GHSA-xxxx reaches the pinned uv.\n\nA fix."), False),
+        (_two_sections("2026-01-06", "A fix.\n\nhotfix: a new `ci / test` fails."), False),
+        # An empty reason, or the word inside a sentence, is no hotfix line.
+        (_two_sections("2026-01-06", "hotfix:\n\nA fix."), True),
+        (_two_sections("2026-01-06", "hotfix: -\n\nA fix."), True),
+        (_two_sections("2026-01-06", "Not a hotfix: just early."), True),
+        # A hotfix line in the release before does not carry over.
+        (
+            "## [Unreleased]\n\n## [1.2.0] - 2026-01-06\n\nA change.\n\n"
+            "## [1.1.0] - 2026-01-05\n\nhotfix: an advisory.\n",
+            True,
+        ),
+        # The first release has no release before.
+        ("## [Unreleased]\n\n## [0.1.0] - 2026-01-05\n\nFirst.\n", False),
+    ],
+)
+def test_the_train_stops_a_release_less_than_3_days_after_the_one_before(
+    changelog: str, stopped: bool
+) -> None:
+    version = _newest_section(changelog)
+    problem = _train_problem(version, changelog)
+    assert (problem is not None) is stopped, problem
+    if problem is not None and version == "v1.2.0":
+        for word in ["v1.2.0", "1.1.0", "2026-01-05", "hotfix: <reason>", "CONTRIBUTING.md"]:
+            assert word in problem, (word, problem)
+
+
+def test_outside_a_release_window_the_train_is_not_checked() -> None:
+    assert _train_problem(None, _two_sections("2026-01-05")) is None
 
 
 def test_a_pin_and_its_checksum_are_rendered_and_recorded(shared_render: SharedRender) -> None:
