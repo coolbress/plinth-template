@@ -101,12 +101,13 @@ A hotfix releases outside the train, in one of two cases:
 - a rendered project that cannot install, or whose required check fails,
   because of the template.
 
-Its section carries one line `hotfix: <reason>` naming the case, and its
-release note names the same reason. Inside the release window
-`test_a_release_waits_for_the_train` stops a release whose section is dated
-less than 3 days after the section before it and has no such line; both
+Its section carries one line `hotfix: <reason>` in the summary, before the
+first `###` heading, naming the case, and its release note names the same
+reason. Inside the release window `test_a_release_waits_for_the_train` stops
+a release whose section is dated less than 3 days after the section before
+it and has no such line, or is dated later than the day after the run. Both
 dates are the sections' own, so the section is dated, merged and tagged on
-the same day.
+the same day. The test holds the 3 days; the days of the week are this text.
 
 A change that reaches an instance needs a tag; copier picks the latest tag
 and plinth pins one.
@@ -141,13 +142,13 @@ and plinth pins one.
 
    Title it `docs(changelog): the X.Y.Z section`: that title, and on `main`
    the squash commit's subject that carries it, is what opens the release
-   window for the tests here and above. The job's checkout has no tags, so the
+   window for the train test above and the two tests below. The job's checkout has no tags, so the
    window is read from the event and needs no network; a release pull
    request under another title is not checked. Run by hand, the window is
    open while the newest section has no tag in your clone.
 
    coolbress/plinth reads the default at a tag as what that tag was tested
-   with. Inside the window two tests stop the release:
+   with. Inside the window two more tests stop the release:
    `test_a_release_carries_the_plinth_pin_its_own_ci_calls` when the default
    is not what `.github/workflows` calls, and
    `test_a_release_starts_new_projects_at_plinths_latest_release` when it is
