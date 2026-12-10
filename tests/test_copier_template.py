@@ -8465,7 +8465,9 @@ def _train_problem(version: str | None, changelog: str, today: datetime.date) ->
     if len(sections) == 1:
         return None
     before = sections[1]
-    if _HOTFIX_LINE.search(changelog, new.end(), before.start()):
+    subsection = re.compile(r"^### ", re.M).search(changelog, new.end(), before.start())
+    summary_end = subsection.start() if subsection else before.start()
+    if _HOTFIX_LINE.search(changelog, new.end(), summary_end):
         return None
     before_date = _section_date(before)
     days = (new_date - before_date).days
@@ -8786,6 +8788,14 @@ def _two_sections(date: str, body: str = "A change.") -> str:
         (_two_sections("2026-01-06", "hotfix: <reason>\n\nA fix."), True),
         (_two_sections("2026-01-06", "hotfix: -\n\nA fix."), True),
         (_two_sections("2026-01-06", "Not a hotfix: just early."), True),
+        # Only the summary declares a hotfix: a line below the first `###`,
+        # such as an example of the syntax, does not.
+        (
+            "## [Unreleased]\n\n## [1.2.0] - 2026-01-06\n\nA change.\n\n"
+            "### Changed\n\n```text\nhotfix: a published advisory affects the pinned uv.\n```\n\n"
+            "## [1.1.0] - 2026-01-05\n\nThe release before.\n",
+            True,
+        ),
         # A hotfix line in the release before does not carry over.
         (
             "## [Unreleased]\n\n## [1.2.0] - 2026-01-06\n\nA change.\n\n"
