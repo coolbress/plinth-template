@@ -12,9 +12,11 @@ means `copier update` on an instance needs hands.
 - `.github/workflows/template-reminder.yml`
 - `CONTRIBUTING.md`
 - `docs/how-to/keep-this-project-current.md`
+- `docs/agents/issue-tracker.md`
 
 ### Changed
 
+- **`CONTRIBUTING.md` and `docs/agents/issue-tracker.md` say how to choose an idea's path** (coolbress/plinth#1388, #424): `CONTRIBUTING.md`'s "Land a change" step 1 chooses the path by what goes wrong if the idea is wrong, and `docs/agents/issue-tracker.md` gains a "Choose the path" section and what a ticket written from recorded decisions carries, in the GitHub and the GitLab copy. Listed here because #424 did not. `copier update` needs no hands unless a project edited those sections; no question is added.
 - **`CONTRIBUTING.md` says what `scripts/clean-worktrees.sh`'s list may write** (coolbress/plinth#1447, #408): step 8 no longer says the list "changes nothing". It says the list removes nothing but may fetch a merged pull request's last head (a merge request's, on GitLab) from its own ref, objects only: no ref, no `FETCH_HEAD`, no working tree, once the installed plinth carries that change. No plinth version is named.
 - **`docs/how-to/keep-this-project-current.md` says a template release arrives with the plinth release that pins it** (coolbress/plinth#1448, #408): step 2 gains a paragraph, in the GitHub and the GitLab render: `/plinth:template-update` can say there is nothing to update while a newer template release exists, and a plinth that carries that change names that release. These two lines are the only rendered lines that change. `copier update` needs no hands unless a project edited those lines; no question is added.
 - **This repository's `CONTRIBUTING.md` says the first warning dispatches the `e2e`** (#266, #408): the first time the base-image watch or a project's `image` job reports a finding as a warning, coolbress/plinth's `e2e` is dispatched that day. This repository's process only; nothing reaches an instance.
