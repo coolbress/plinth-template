@@ -218,8 +218,10 @@ one narrow ignore in `pyproject.toml`, with its reason.
 8. After a merge, the change's worktree (step 2) and local branch stay. plinth's
    `scripts/clean-worktrees.sh` removes them, the way `/plinth:guide`'s
    between-pieces-of-work row says: it first lists what it would remove and
-   keeps, as a plan, and changes nothing; it removes only what that plan
-   listed, on the person's word, and keeps a worktree with work in it (a
+   keeps, as a plan. The list removes nothing, but may fetch a merged
+   {% if host == 'gitlab' %}merge request{% else %}pull request{% endif %}'s last head from its own ref (objects only: no ref, no
+   `FETCH_HEAD`, no working tree) once the installed plinth carries that
+   change. It removes only what that plan listed, on the person's word, and keeps a worktree with work in it (a
    change, an untracked file, a commit after the {% if host == 'gitlab' %}merge request{% else %}pull request{% endif %}, an ignored
    file other than a cache such as `.venv/` unless the person read its name).
 

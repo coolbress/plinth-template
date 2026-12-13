@@ -2269,10 +2269,11 @@ def test_every_render_says_how_to_keep_itself_current_in_order(
 
 
 #: The GitHub render of the page, byte for byte, as it was before #347 changed
-#: the GitLab one. A change meant for the GitHub page updates these with it.
+#: the GitLab one, plus the one paragraph #408 added to step 2. A change meant
+#: for the GitHub page updates these with it.
 _KEEP_GITHUB_SHA256 = {
-    False: "6437f38e287453ae2343c7577d3ab8289ceba5868ffdf033c517a035d3418cb2",
-    True: "8342560aac085ec371ae0fe2dcf093281d5610998e9f57a487f430880079a189",
+    False: "c179e72cefa428fed427bbec666e172e654448aa93e97a21f873e91ae5f547ec",
+    True: "d1da6d0c9c998409f945feaf501cbf64deaa0b420e2a07aceb8418473cfcb0ce",
 }
 
 

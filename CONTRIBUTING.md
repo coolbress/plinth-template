@@ -195,6 +195,11 @@ start failing on it. The fix is a raised digest in `template/Dockerfile.jinja`
 plinth's pin raise. The first run that passes writes a `## Outcome` into the
 issue's body and closes it; the issue is not closed by hand.
 
+The first time the watch or a project's `image` job reports a finding as a
+warning (fixed 14 days ago or less), coolbress/plinth's `e2e` is dispatched that
+day, and its run is read for the warning repeated per package with its CVE and
+days left.
+
 ## What a change must keep true
 
 - The caller job in both `ci.yml` files stays named `ci`.
