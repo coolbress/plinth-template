@@ -103,16 +103,36 @@ def test_a_merged_changes_worktree_has_a_way_out(shared_render: SharedRender, ho
     for phrase in (
         "`scripts/clean-worktrees.sh`",
         "`/plinth:guide`",
-        "as a plan, and changes nothing",
+        "as a plan. The list removes nothing, but may fetch a merged",
+        "last head from its own ref (objects only: no ref, no `FETCH_HEAD`, no working tree)",
         "removes only what that plan listed",
         "keeps a worktree with work in it",
         f"a commit after the {pr}",
     ):
         assert phrase in step, f"step 8 lacks {phrase!r}: {step}"
+    assert "changes nothing" not in step, step
     bullets = _section((out / "AGENTS.md").read_text(encoding="utf-8"), "## Ask first")
     worktree = [b for b in bullets if b.startswith("- Before removing a worktree")]
     assert worktree, bullets
     assert "`CONTRIBUTING.md` step 8" in worktree[0], worktree
+
+
+@pytest.mark.parametrize("host", HOSTS)
+def test_keep_current_says_a_template_release_arrives_with_the_plinth_that_pins_it(
+    shared_render: SharedRender, host: str
+) -> None:
+    """A template release reaches a project with the plinth release that pins it,
+    so "nothing to update" can be true beside a newer release (plinth-template
+    #408). No plinth version is named: the installed one may not be it."""
+    page = _flat(shared_render(host=host) / "docs" / "how-to" / "keep-this-project-current.md")
+    step = page.split("## 2. Update the template", 1)[1].split(" ## 3. ", 1)[0]
+    for phrase in (
+        "A template release reaches a project with the plinth release that pins it",
+        "can say there is nothing to update while a newer template release exists",
+        "a plinth that carries that change names that release",
+    ):
+        assert phrase in step, f"step 2 lacks {phrase!r}: {step}"
+    assert not re.search(r"plinth v?\d+\.\d+", step), step
 
 
 @pytest.mark.parametrize("host", HOSTS)

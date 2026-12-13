@@ -477,3 +477,14 @@ def test_only_the_alarm_job_can_write_to_an_issue() -> None:
     assert jobs["scan"]["permissions"] == {"contents": "read"}
     assert jobs["alarm"]["permissions"] == {"issues": "write"}
     assert set(jobs) == {"scan", "alarm"}
+
+
+def test_contributing_says_the_first_warning_dispatches_the_e2e() -> None:
+    """The one real run of the scan's warning text is the e2e's (plinth-template
+    #266, moved to #408): the instruction is written where the watch is."""
+    text = " ".join((TEMPLATE_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8").split())
+    section = text.split("## When the base-image watch opens an issue", 1)[1].split(" ## ", 1)[0]
+    assert (
+        "The first time the watch or a project's `image` job reports a finding as a warning "
+        "(fixed 14 days ago or less), coolbress/plinth's `e2e` is dispatched that day"
+    ) in section
