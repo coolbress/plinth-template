@@ -6,6 +6,10 @@ means `copier update` on an instance needs hands.
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-14
+
+**`CONTRIBUTING.md`, `docs/agents/issue-tracker.md` and `docs/how-to/keep-this-project-current.md` say more, the monthly template reminder fetches the checker's areas too, and the run stage's `python:3.12-slim` digest moves.** `plinth_sha`'s default stays at b27fdb1 (v2.50.0), plinth's latest release, and `plinth_gitlab_integrity`'s with it. `copier update` needs no hands unless a project edited the lines named below; no question is added. No action is added, so the Actions allowlist is unchanged. `AGENTS.md` does not change.
+
 ### Files and questions
 
 - `Dockerfile`
